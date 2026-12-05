@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -38,23 +38,25 @@
         this.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="${ICONS[i] || ICONS["mdi:clock-outline"]}"/></svg>`; }
     });
     customElements.define("ha-relative-time", class extends HTMLElement {
-      set datetime(v) { this.textContent = "Vor 5 Minuten"; } set hass(v) {}
+      set datetime(v) { this.textContent = "5 minutes ago"; } set hass(v) {}
     });
 
     const now = new Date().toISOString();
     const states = {
-      "input_datetime.wecker": { entity_id: "input_datetime.wecker", state: "06:45:00",
-        attributes: { friendly_name: "Wecker", has_date: false, has_time: true, icon: "mdi:alarm" }, last_changed: now, last_updated: now },
-      "time.rollladen_auf": { entity_id: "time.rollladen_auf", state: "07:30:00",
-        attributes: { friendly_name: "Rollläden öffnen", icon: "mdi:weather-sunset-up" }, last_changed: now, last_updated: now },
-      "input_datetime.nachtmodus": { entity_id: "input_datetime.nachtmodus", state: "22:15:00",
-        attributes: { friendly_name: "Nachtmodus", has_date: false, has_time: true }, last_changed: now, last_updated: now },
+      "input_datetime.alarm": { entity_id: "input_datetime.alarm", state: "06:45:00",
+        attributes: { friendly_name: "Alarm", has_date: false, has_time: true, icon: "mdi:alarm" }, last_changed: now, last_updated: now },
+      "time.open_blinds": { entity_id: "time.open_blinds", state: "07:30:00",
+        attributes: { friendly_name: "Open blinds", icon: "mdi:weather-sunset-up" }, last_changed: now, last_updated: now },
+      "input_datetime.night_mode": { entity_id: "input_datetime.night_mode", state: "22:15:00",
+        attributes: { friendly_name: "Night mode", has_date: false, has_time: true }, last_changed: now, last_updated: now },
     };
-    const dark = new URLSearchParams(location.search).has("dark");
+    const params = new URLSearchParams(location.search);
+    const dark = params.has("dark");
+    const lang = params.get("lang") || "en";
     if (dark) document.body.classList.add("dark");
     window.serviceCalls = [];
     const hass = {
-      states, language: "de", locale: { language: "de", time_format: "language" }, themes: { darkMode: dark },
+      states, language: lang, locale: { language: lang, time_format: "language" }, themes: { darkMode: dark },
       async callService(domain, service, data) {
         window.serviceCalls.push({ domain, service, data });
         const s = states[data.entity_id];
@@ -63,10 +65,10 @@
       },
     };
     const configs = [
-      { entity: "input_datetime.wecker", icon_color: "orange", secondary_info: "last-changed" },
-      { entity: "time.rollladen_auf", icon_color: "blue", display_mode: "inline", minute_step: 5 },
-      { entity: "input_datetime.nachtmodus", icon_color: "purple", hour_format: "12", apply_mode: "confirm" },
-      { entity: "input_datetime.wecker", name: "Mit Sekunden", icon_color: "green", display_mode: "inline", show_seconds: true },
+      { entity: "input_datetime.alarm", icon_color: "orange", secondary_info: "last-changed" },
+      { entity: "time.open_blinds", icon_color: "blue", display_mode: "inline", minute_step: 5 },
+      { entity: "input_datetime.night_mode", icon_color: "purple", hour_format: "12", apply_mode: "confirm" },
+      { entity: "input_datetime.alarm", name: "With seconds", icon_color: "green", display_mode: "inline", show_seconds: true },
     ];
     const cards = [];
     function update() { const h = { ...hass, states: { ...states } }; cards.forEach((c) => (c.hass = h)); }

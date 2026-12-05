@@ -260,7 +260,7 @@ export class CupertinoTimePickerCard extends LitElement {
         <div class="band"></div>
         <ctp-wheel-column
           align="end"
-          label="Hour"
+          .label=${localize(this.hass, "hour")}
           loop
           .items=${hours}
           .value=${hourValue}
@@ -268,7 +268,7 @@ export class CupertinoTimePickerCard extends LitElement {
         ></ctp-wheel-column>
         <ctp-wheel-column
           align=${this._config?.show_seconds || twelve ? "center" : "start"}
-          label="Minute"
+          .label=${localize(this.hass, "minute")}
           .loop=${minutes.length > 5}
           .items=${minutes}
           .value=${value.m}
@@ -277,7 +277,7 @@ export class CupertinoTimePickerCard extends LitElement {
         ${this._config?.show_seconds
           ? html`<ctp-wheel-column
               align=${twelve ? "center" : "start"}
-              label="Second"
+              .label=${localize(this.hass, "second")}
               loop
               .items=${seconds}
               .value=${value.s}
@@ -287,7 +287,7 @@ export class CupertinoTimePickerCard extends LitElement {
         ${twelve
           ? html`<ctp-wheel-column
               align="start"
-              label="AM/PM"
+              .label=${localize(this.hass, "period")}
               .items=${[
                 { value: "am", label: am },
                 { value: "pm", label: pm },

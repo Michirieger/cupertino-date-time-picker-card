@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { CupertinoTimePickerCardConfig, HomeAssistant } from "./types";
+import type { TranslationKey } from "./translations";
 import { localize } from "./utils";
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -13,7 +14,7 @@ export class CupertinoTimePickerCardEditor extends LitElement {
   }
 
   private _schema() {
-    const l = (key: string) => localize(this.hass, key);
+    const l = (key: string) => localize(this.hass, key as TranslationKey);
     return [
       { name: "entity", required: true, selector: { entity: { domain: ["input_datetime", "time"] } } },
       {
@@ -85,7 +86,7 @@ export class CupertinoTimePickerCardEditor extends LitElement {
     ];
   }
 
-  private _computeLabel = (schema: { name: string }) => localize(this.hass, schema.name);
+  private _computeLabel = (schema: { name: string }) => localize(this.hass, schema.name as TranslationKey);
 
   private _valueChanged(ev: CustomEvent): void {
     const config = { ...ev.detail.value };
