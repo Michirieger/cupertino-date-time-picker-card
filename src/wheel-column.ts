@@ -1,0 +1,277 @@
+import { LitElement, css, html, type PropertyValues } from "lit";
+import { property } from "lit/decorators.js";
+import type { WheelItem } from "./types";
+
+/** How many copies of the item list are rendered for a looping wheel. */
+const LOOP_REPEATS = 9;
+/** Rotation per item distance from the center, in degrees (cylinder effect). */
+const DEG_PER_ITEM = 21;
+
+/**
+ * A single iOS-style picker wheel.
+ *
+ * Uses native scrolling with scroll snapping (so touch momentum, mouse wheel and
+ * trackpads all feel native) and adds a 3D cylinder transform on top.
+ *
+ * Fires `wheel-change` ({ value }) once scrolling has settled on a new item and
+ * `wheel-tick` every time a new item passes the selection band.
+ */
+export class CtpWheelColumn extends LitElement {
+  @property({ attribute: false }) items: WheelItem[] = [];
+  @property({ attribute: false }) value: number | string = 0;
+  @property({ type: Boolean }) loop = false;
+  @property({ type: Number, attribute: "item-height" }) itemHeight = 34;
+  @property({ type: Number, attribute: "visible-count" }) visibleCount = 5;
+  @property({ reflect: true }) align: "start" | "center" | "end" = "center";
+  @property() label = "";
+
+  private _settleTimer?: number;
+  private _raf?: number;
+  private _touching = false;
+  private _interacting = false;
+  private _lastCenter = -1;
+  private _itemEls: HTMLElement[] = [];
+
+  private get _repeats(): number {
+    return this.loop ? LOOP_REPEATS : 1;
+  }
+
+  private get _viewport(): HTMLElement | null {
+    return this.renderRoot.querySelector(".viewport");
+  }
+
+  private get _padding(): number {
+    return ((this.visibleCount - 1) / 2) * this.itemHeight;
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearTimeout(this._settleTimer);
+    if (this._raf) cancelAnimationFrame(this._raf);
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (changed.has("items") || changed.has("loop")) {
+      this._itemEls = Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".item"));
+    }
+    if ((changed.has("value") || changed.has("items") || changed.has("loop")) && !this._interacting) {
+      this._scrollToValue(false);
+    }
+  }
+
+  /** Scroll so that the current `value` sits in the selection band. */
+  private _scrollToValue(smooth: boolean): void {
+    const vp = this._viewport;
+    const n = this.items.length;
+    if (!vp || !n) return;
+    const idx = this.items.findIndex((i) => i.value === this.value);
+    if (idx < 0) return;
+    const target = (Math.floor(this._repeats / 2) * n + idx) * this.itemHeight;
+    if (Math.abs(vp.scrollTop - target) < 1) {
+      this._paint();
+      return;
+    }
+    vp.scrollTo({ top: target, behavior: smooth ? "smooth" : "instant" });
+    this._lastCenter = Math.round(target / this.itemHeight);
+    this._paint();
+  }
+
+  private _onScroll = (): void => {
+    this._interacting = true;
+    if (!this._raf) {
+      this._raf = requestAnimationFrame(() => {
+        this._raf = undefined;
+        this._paint();
+      });
+    }
+    window.clearTimeout(this._settleTimer);
+    this._settleTimer = window.setTimeout(() => this._settle(), 150);
+  };
+
+  private _onScrollEnd = (): void => {
+    window.clearTimeout(this._settleTimer);
+    this._settle();
+  };
+
+  private _onTouchStart = (): void => {
+    this._touching = true;
+    this._interacting = true;
+  };
+
+  private _onTouchEnd = (): void => {
+    this._touching = false;
+    window.clearTimeout(this._settleTimer);
+    this._settleTimer = window.setTimeout(() => this._settle(), 150);
+  };
+
+  /** Apply the cylinder transform to the items around the center. */
+  private _paint(): void {
+    const vp = this._viewport;
+    if (!vp) return;
+    const h = this.itemHeight;
+    const center = vp.scrollTop / h;
+    const centerIdx = Math.round(center);
+    const range = Math.ceil(this.visibleCount / 2) + 1;
+
+    if (centerIdx !== this._lastCenter && this._lastCenter !== -1 && this._interacting) {
+      this.dispatchEvent(new CustomEvent("wheel-tick", { bubbles: true, composed: true }));
+    }
+    this._lastCenter = centerIdx;
+
+    const from = Math.max(0, centerIdx - range - 2);
+    const to = Math.min(this._itemEls.length - 1, centerIdx + range + 2);
+    for (let i = from; i <= to; i++) {
+      const el = this._itemEls[i];
+      const offset = i - center;
+      const abs = Math.abs(offset);
+      if (abs > range) {
+        el.style.visibility = "hidden";
+        continue;
+      }
+      const angle = Math.max(-90, Math.min(90, offset * DEG_PER_ITEM));
+      // Pull items towards the center the further they turn away, like a real drum.
+      const shift = (Math.sin((angle * Math.PI) / 180) * (180 / Math.PI / DEG_PER_ITEM) - offset) * h;
+      el.style.visibility = "visible";
+      el.style.transform = `translateY(${shift}px) rotateX(${-angle}deg)`;
+      el.style.opacity = String(Math.max(0, 1 - abs * 0.3));
+      el.classList.toggle("selected", i === centerIdx);
+    }
+  }
+
+  private _settle(): void {
+    if (this._touching) return;
+    const vp = this._viewport;
+    const n = this.items.length;
+    if (!vp || !n) return;
+    const h = this.itemHeight;
+    const idx = Math.round(vp.scrollTop / h);
+
+    // Make sure we really rest on an item (snapping can be interrupted).
+    if (Math.abs(vp.scrollTop - idx * h) > 1) {
+      vp.scrollTo({ top: idx * h, behavior: "smooth" });
+      return;
+    }
+
+    const item = this.items[((idx % n) + n) % n];
+    // Jump back to the middle copy so a looping wheel never runs out of items.
+    if (this.loop) {
+      const middle = Math.floor(this._repeats / 2) * n + (idx % n);
+      if (middle !== idx) {
+        vp.scrollTo({ top: middle * h, behavior: "instant" });
+        this._lastCenter = middle;
+        this._paint();
+      }
+    }
+    this._interacting = false;
+    if (item.value !== this.value) {
+      this.value = item.value;
+      this.dispatchEvent(new CustomEvent("wheel-change", { detail: { value: item.value }, bubbles: true, composed: true }));
+    }
+  }
+
+  private _onItemClick(index: number): void {
+    const vp = this._viewport;
+    if (!vp) return;
+    this._interacting = true;
+    vp.scrollTo({ top: index * this.itemHeight, behavior: "smooth" });
+  }
+
+  private _onKeyDown(ev: KeyboardEvent): void {
+    const vp = this._viewport;
+    if (!vp) return;
+    const delta = { ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 }[ev.key];
+    if (delta === undefined) return;
+    ev.preventDefault();
+    this._interacting = true;
+    vp.scrollBy({ top: delta * this.itemHeight, behavior: "smooth" });
+  }
+
+  protected render() {
+    const rendered: WheelItem[] = [];
+    for (let r = 0; r < this._repeats; r++) rendered.push(...this.items);
+    const pad = this._padding;
+    const current = this.items.find((i) => i.value === this.value);
+
+    return html`
+      <div
+        class="viewport"
+        style="height:${this.itemHeight * this.visibleCount}px;--item-height:${this.itemHeight}px"
+        tabindex="0"
+        role="spinbutton"
+        aria-label=${this.label}
+        aria-valuetext=${current?.label ?? ""}
+        @scroll=${this._onScroll}
+        @scrollend=${this._onScrollEnd}
+        @touchstart=${this._onTouchStart}
+        @touchend=${this._onTouchEnd}
+        @touchcancel=${this._onTouchEnd}
+        @keydown=${this._onKeyDown}
+      >
+        <div style="height:${pad}px"></div>
+        ${rendered.map(
+          (item, i) => html`<div class="item" @click=${() => this._onItemClick(i)}>${item.label}</div>`
+        )}
+        <div style="height:${pad}px"></div>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .viewport {
+      position: relative;
+      overflow-y: scroll;
+      overflow-x: hidden;
+      scroll-snap-type: y mandatory;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      perspective: 900px;
+      outline: none;
+      -webkit-overflow-scrolling: touch;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 34%, #000 66%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 34%, #000 66%, transparent 100%);
+      touch-action: pan-y;
+      cursor: grab;
+    }
+    .viewport::-webkit-scrollbar {
+      display: none;
+    }
+    .viewport:focus-visible {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+    .item {
+      height: var(--item-height);
+      line-height: var(--item-height);
+      scroll-snap-align: center;
+      padding: 0 14px;
+      text-align: center;
+      font-size: var(--ctp-wheel-font-size, 21px);
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      color: var(--ctp-wheel-text-color, var(--primary-text-color));
+      white-space: nowrap;
+      backface-visibility: hidden;
+      transform-origin: center center;
+      user-select: none;
+      -webkit-user-select: none;
+      will-change: transform, opacity;
+    }
+    :host([align="end"]) .item {
+      text-align: right;
+    }
+    :host([align="start"]) .item {
+      text-align: left;
+    }
+  `;
+}
+
+if (!customElements.get("ctp-wheel-column")) {
+  customElements.define("ctp-wheel-column", CtpWheelColumn);
+}
