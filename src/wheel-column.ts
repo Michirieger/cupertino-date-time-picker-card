@@ -179,7 +179,7 @@ export class CtpWheelColumn extends LitElement {
   private _onKeyDown(ev: KeyboardEvent): void {
     const vp = this._viewport;
     if (!vp) return;
-    const delta = { ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 }[ev.key];
+    const delta = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 } as Record<string, number>)[ev.key];
     if (delta === undefined) return;
     ev.preventDefault();
     this._interacting = true;
@@ -190,7 +190,8 @@ export class CtpWheelColumn extends LitElement {
     const rendered: WheelItem[] = [];
     for (let r = 0; r < this._repeats; r++) rendered.push(...this.items);
     const pad = this._padding;
-    const current = this.items.find((i) => i.value === this.value);
+    const currentIndex = this.items.findIndex((i) => i.value === this.value);
+    const current = this.items[currentIndex];
 
     return html`
       <div
@@ -199,6 +200,9 @@ export class CtpWheelColumn extends LitElement {
         tabindex="0"
         role="spinbutton"
         aria-label=${this.label}
+        aria-valuenow=${currentIndex + 1}
+        aria-valuemin="1"
+        aria-valuemax=${this.items.length}
         aria-valuetext=${current?.label ?? ""}
         @scroll=${this._onScroll}
         @scrollend=${this._onScrollEnd}

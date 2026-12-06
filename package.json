@@ -1,7 +1,7 @@
 {
   "name": "cupertino-time-picker-card",
-  "version": "1.0.0",
-  "description": "Home Assistant Lovelace card with an iOS (Cupertino) style wheel time picker, styled to match Mushroom cards.",
+  "version": "1.1.0",
+  "description": "Home Assistant dashboard card: iOS (Cupertino) style wheel picker for dates and times, styled like Mushroom cards.",
   "type": "module",
   "main": "dist/cupertino-time-picker-card.js",
   "scripts": {
@@ -9,13 +9,23 @@
     "watch": "rollup -c --watch",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": ["home-assistant", "lovelace", "custom-card", "time-picker", "mushroom", "cupertino", "hacs"],
+  "keywords": [
+    "home-assistant",
+    "lovelace",
+    "custom-card",
+    "time-picker",
+    "mushroom",
+    "cupertino",
+    "hacs",
+    "date-picker"
+  ],
   "license": "MIT",
   "dependencies": {
     "lit": "^3.2.1"
   },
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.0.0",
+    "@rollup/plugin-replace": "^6.0.3",
     "@rollup/plugin-terser": "^0.4.4",
     "@rollup/plugin-typescript": "^12.1.2",
     "rollup": "^4.30.0",

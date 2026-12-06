@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import resolve from "@rollup/plugin-node-resolve";
+import replace from "@rollup/plugin-replace";
 import typescript from "@rollup/plugin-typescript";
 import terser from "@rollup/plugin-terser";
+
+const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
 
 export default {
   input: "src/cupertino-time-picker-card.ts",
@@ -9,5 +13,10 @@ export default {
     format: "es",
     inlineDynamicImports: true,
   },
-  plugins: [resolve(), typescript(), terser({ format: { comments: false } })],
+  plugins: [
+    replace({ preventAssignment: true, values: { __VERSION__: JSON.stringify(version) } }),
+    resolve(),
+    typescript(),
+    terser({ format: { comments: false } }),
+  ],
 };

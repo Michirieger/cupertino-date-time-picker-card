@@ -1,61 +1,90 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import "./wheel-column";
-import "./editor";
-import type { CupertinoTimePickerCardConfig, HomeAssistant, TimeValue, WheelItem } from "./types";
+import { getConfigForm } from "./config-form";
+import type {
+  CupertinoTimePickerCardConfig,
+  DateTimeValue,
+  DateValue,
+  HassEntity,
+  HomeAssistant,
+  Part,
+  TimeValue,
+  WheelItem,
+} from "./types";
 import {
   SUPPORTED_DOMAINS,
+  dateOrder,
   dayPeriodLabels,
+  daysInMonth,
   domainOf,
+  formatDate,
+  formatRelative,
   formatTime,
+  isActive,
+  isUnavailable,
   localize,
-  parseTime,
+  monthNames,
+  parseValue,
   resolveColor,
+  sameDate,
   sameTime,
+  serviceCall,
+  shownParts,
   snapToStep,
-  timeToServiceString,
   use12Hour,
 } from "./utils";
 
-const VERSION = "1.0.0";
+declare const __VERSION__: string;
 const CARD_TAG = "cupertino-time-picker-card";
+const CARD_NAME = "Cupertino Date & Time Picker";
 
 /** Delay before an auto-applied value is sent, so several wheels can be turned first. */
 const AUTO_APPLY_DELAY = 900;
 /** How long a sent value overrides the entity state while HA confirms it. */
 const PENDING_TIMEOUT = 5000;
+/** Years shown around today (and around the current value) on the year wheel. */
+const YEAR_SPAN = 10;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function pickerEntity(hass: HomeAssistant, entityId: string): boolean {
+  const stateObj = hass.states[entityId];
+  return !!stateObj && SUPPORTED_DOMAINS.includes(domainOf(entityId)) && shownParts(stateObj, "auto").length > 0;
+}
 
 export class CupertinoTimePickerCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() private _config?: CupertinoTimePickerCardConfig;
-  @state() private _expanded = false;
-  /** Value chosen in the wheels that has not been confirmed by HA yet. */
-  @state() private _draft: TimeValue | null = null;
+  /** The part whose wheels are open, if any. */
+  @state() private _open: Part | null = null;
+  /** Value picked in the wheels that HA has not confirmed yet. */
+  @state() private _draft: DateTimeValue | null = null;
 
+  private _changed = new Set<Part>();
   private _applyTimer?: number;
   private _pendingTimer?: number;
-  private _sent: TimeValue | null = null;
+  private _sent: { value: DateTimeValue; parts: Part[] } | null = null;
+  private _memo = new Map<string, WheelItem[]>();
 
-  static getConfigElement() {
-    return document.createElement(`${CARD_TAG}-editor`);
+  // ---------------------------------------------------------------- HA card API
+
+  static getConfigForm() {
+    return getConfigForm();
   }
 
-  static getStubConfig(hass: HomeAssistant) {
-    const entity = Object.keys(hass.states).find(
-      (id) =>
-        (domainOf(id) === "input_datetime" && hass.states[id].attributes.has_time) || domainOf(id) === "time"
-    );
-    return { entity: entity ?? "" };
+  static getStubConfig(hass: HomeAssistant, entities: string[] = [], entitiesFallback: string[] = []) {
+    const candidates = [...entities, ...entitiesFallback, ...Object.keys(hass.states)];
+    return { entity: candidates.find((id) => pickerEntity(hass, id)) ?? "" };
   }
 
   setConfig(config: CupertinoTimePickerCardConfig): void {
     if (!config) throw new Error("Invalid configuration");
     if (config.entity && !SUPPORTED_DOMAINS.includes(domainOf(config.entity))) {
-      throw new Error("Only input_datetime and time entities are supported");
+      throw new Error(`Unsupported entity: ${config.entity}. Use one of: ${SUPPORTED_DOMAINS.join(", ")}`);
     }
     this._config = {
+      mode: "auto",
       hour_format: "auto",
       minute_step: 1,
       show_seconds: false,
@@ -65,15 +94,18 @@ export class CupertinoTimePickerCard extends LitElement {
       haptics: true,
       ...config,
     };
-    this._expanded = this._config.display_mode === "inline";
+    this._open = null;
+    this._draft = null;
+    this._changed.clear();
   }
 
   getCardSize(): number {
-    return this._expanded ? 5 : 1;
+    return this._open ? 5 : 1;
   }
 
   getGridOptions() {
-    return { columns: 6, min_columns: 4, rows: "auto" };
+    const both = this._parts.length > 1;
+    return { columns: both ? 12 : 6, min_columns: 6, rows: "auto" };
   }
 
   disconnectedCallback(): void {
@@ -82,24 +114,24 @@ export class CupertinoTimePickerCard extends LitElement {
     window.clearTimeout(this._pendingTimer);
   }
 
-  protected updated(changed: PropertyValues): void {
-    if (changed.has("hass")) this.toggleAttribute("dark", !!this.hass?.themes?.darkMode);
-  }
+  // ---------------------------------------------------------------- derived state
 
-  protected willUpdate(changed: PropertyValues): void {
-    // Drop the local draft once HA reports the value we sent.
-    if (changed.has("hass") && this._sent) {
-      const current = parseTime(this._stateObj);
-      if (sameTime(current, this._sent, true)) {
-        this._sent = null;
-        this._draft = null;
-        window.clearTimeout(this._pendingTimer);
-      }
-    }
-  }
-
-  private get _stateObj() {
+  private get _stateObj(): HassEntity | undefined {
     return this._config?.entity ? this.hass?.states[this._config.entity] : undefined;
+  }
+
+  private get _iconStateObj(): HassEntity | undefined {
+    const id = this._config?.icon_entity;
+    return id ? this.hass?.states[id] : this._stateObj;
+  }
+
+  private get _parts(): Part[] {
+    const stateObj = this._stateObj;
+    return stateObj ? shownParts(stateObj, this._config?.mode) : [];
+  }
+
+  private get _inline(): boolean {
+    return this._config?.display_mode === "inline";
   }
 
   private get _twelveHour(): boolean {
@@ -111,77 +143,135 @@ export class CupertinoTimePickerCard extends LitElement {
     return Math.min(30, Math.max(1, Math.round(step)));
   }
 
-  /** The value shown in the wheels: the draft, otherwise the entity state. */
-  private get _value(): TimeValue | null {
-    if (this._draft) return this._draft;
-    const t = parseTime(this._stateObj);
-    if (!t) return null;
+  /** The value shown: the draft where there is one, otherwise the entity state. */
+  private get _value(): DateTimeValue | null {
+    const base = parseValue(this._stateObj, this.hass);
+    if (!base) return null;
+    const time = base.time
+      ? {
+          h: base.time.h,
+          m: snapToStep(base.time.m, this._minuteStep, 60),
+          s: this._config?.show_seconds ? base.time.s : 0,
+        }
+      : null;
     return {
-      h: t.h,
-      m: snapToStep(t.m, this._minuteStep, 60),
-      s: this._config?.show_seconds ? t.s : 0,
+      date: this._draft?.date ?? base.date,
+      time: this._draft?.time ?? time,
     };
   }
 
   private _error(): string | null {
     if (!this._config?.entity) return localize(this.hass, "no_entity");
-    const stateObj = this._stateObj;
-    if (!stateObj) return `${localize(this.hass, "not_found")}: ${this._config.entity}`;
-    if (domainOf(stateObj.entity_id) === "input_datetime" && stateObj.attributes.has_time === false) {
-      return localize(this.hass, "no_time");
-    }
+    if (!this._stateObj) return `${localize(this.hass, "not_found")}: ${this._config.entity}`;
+    if (!this._parts.length) return localize(this.hass, "nothing_to_edit");
     return null;
   }
 
-  private get _unavailable(): boolean {
-    const s = this._stateObj?.state;
-    return !s || s === "unavailable" || s === "unknown";
+  protected willUpdate(changed: PropertyValues): void {
+    // Drop the local draft once HA reports the value we sent.
+    if (changed.has("hass") && this._sent) {
+      const current = parseValue(this._stateObj, this.hass);
+      const { value, parts } = this._sent;
+      const confirmed =
+        !!current &&
+        (!parts.includes("date") || sameDate(current.date, value.date)) &&
+        (!parts.includes("time") || sameTime(current.time, value.time));
+      if (confirmed) this._clearDraft();
+    }
+    // Inline mode always has one set of wheels open.
+    const parts = this._parts;
+    if (this._inline && parts.length && (!this._open || !parts.includes(this._open))) {
+      this._open = parts[0];
+    }
+    if (this._open && !parts.includes(this._open)) this._open = null;
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (changed.has("hass")) this.toggleAttribute("dark", !!this.hass?.themes?.darkMode);
+  }
+
+  private _clearDraft(): void {
+    this._sent = null;
+    this._draft = null;
+    this._changed.clear();
+    window.clearTimeout(this._pendingTimer);
   }
 
   // ---------------------------------------------------------------- actions
 
-  private _toggle(): void {
-    if (this._config?.display_mode === "inline" || this._unavailable) return;
-    if (this._expanded && this._config?.apply_mode === "confirm") {
-      this._cancel();
-      return;
-    }
-    this._expanded = !this._expanded;
-    this._haptic("light");
-  }
-
-  private _moreInfo(): void {
-    this.dispatchEvent(
-      new CustomEvent("hass-more-info", {
-        detail: { entityId: this._config?.entity },
-        bubbles: true,
-        composed: true,
-      })
-    );
+  private _fire(type: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 
   private _haptic(type: "selection" | "light" | "success"): void {
-    if (this._config?.haptics === false) return;
-    this.dispatchEvent(new CustomEvent("haptic", { detail: type, bubbles: true, composed: true }));
+    if (this._config?.haptics !== false) this._fire("haptic", type);
   }
 
-  private _onWheelChange(part: "h" | "m" | "s" | "period", value: number | string): void {
+  private _togglePart(part: Part): void {
+    if (isUnavailable(this._stateObj)) return;
+    if (this._inline) {
+      this._open = part;
+    } else if (this._open === part) {
+      if (this._config?.apply_mode === "confirm") this._cancel();
+      else this._open = null;
+    } else {
+      this._open = part;
+    }
+    this._haptic("light");
+  }
+
+  private async _iconAction(): Promise<void> {
+    const config = this._config;
+    if (!config || !this.hass) return;
+    const target = config.icon_entity || config.entity;
+    let action = config.icon_tap_action ?? (config.icon_entity ? "toggle" : "more-info");
+    // The picked entity itself can not be toggled.
+    if (action === "toggle" && !config.icon_entity) action = "more-info";
+    if (action === "none" || !target) return;
+
+    if (action === "more-info") {
+      this._fire("hass-more-info", { entityId: target });
+      return;
+    }
+
+    const domain = domainOf(target);
+    const [service_domain, service] = ["button", "input_button"].includes(domain)
+      ? [domain, "press"]
+      : ["scene", "script"].includes(domain)
+        ? [domain, "turn_on"]
+        : ["homeassistant", "toggle"];
+    this._haptic("light");
+    try {
+      await this.hass.callService(service_domain, service, { entity_id: target });
+    } catch (err) {
+      this._fire("hass-notification", { message: String((err as Error)?.message ?? err) });
+    }
+  }
+
+  private _onWheelChange(part: Part, key: string, raw: number | string): void {
     const base = this._value;
     if (!base) return;
-    const next = { ...base };
-    if (part === "period") {
-      const isPm = base.h >= 12;
-      if (value === "pm" && !isPm) next.h = base.h + 12;
-      if (value === "am" && isPm) next.h = base.h - 12;
-    } else if (part === "h" && this._twelveHour) {
-      const isPm = base.h >= 12;
-      const h12 = Number(value) % 12;
-      next.h = isPm ? h12 + 12 : h12;
-    } else {
-      next[part as "h" | "m" | "s"] = Number(value);
-    }
-    this._draft = next;
+    const next: DateTimeValue = { date: base.date && { ...base.date }, time: base.time && { ...base.time } };
 
+    if (part === "time" && next.time) {
+      const t = next.time;
+      const isPm = t.h >= 12;
+      if (key === "period") {
+        if (raw === "pm" && !isPm) t.h += 12;
+        if (raw === "am" && isPm) t.h -= 12;
+      } else if (key === "h" && this._twelveHour) {
+        t.h = (Number(raw) % 12) + (isPm ? 12 : 0);
+      } else {
+        t[key as keyof TimeValue] = Number(raw);
+      }
+    } else if (part === "date" && next.date) {
+      const d = next.date;
+      d[key as keyof DateValue] = Number(raw);
+      d.d = Math.min(d.d, daysInMonth(d.y, d.mo));
+    }
+
+    this._draft = next;
+    this._changed.add(part);
     if (this._config?.apply_mode !== "confirm") {
       window.clearTimeout(this._applyTimer);
       this._applyTimer = window.setTimeout(() => this._apply(), AUTO_APPLY_DELAY);
@@ -190,161 +280,230 @@ export class CupertinoTimePickerCard extends LitElement {
 
   private async _apply(): Promise<void> {
     window.clearTimeout(this._applyTimer);
-    const value = this._draft;
+    const value = this._value;
     const stateObj = this._stateObj;
-    if (!value || !stateObj || !this.hass) return;
+    const parts = [...this._changed];
+    if (!this._draft || !value || !stateObj || !this.hass || !parts.length) return;
 
-    if (sameTime(parseTime(stateObj), value, true)) {
-      this._draft = null;
+    const current = parseValue(stateObj, this.hass);
+    const unchanged =
+      !!current &&
+      (!parts.includes("date") || sameDate(current.date, value.date)) &&
+      (!parts.includes("time") || sameTime(current.time, value.time));
+    if (unchanged) {
+      this._clearDraft();
       return;
     }
 
-    const time = timeToServiceString(value);
-    const domain = domainOf(stateObj.entity_id);
-    this._sent = value;
+    const call = serviceCall(stateObj, value, parts);
+    this._sent = { value, parts };
     window.clearTimeout(this._pendingTimer);
-    this._pendingTimer = window.setTimeout(() => {
-      this._sent = null;
-      this._draft = null;
-    }, PENDING_TIMEOUT);
+    this._pendingTimer = window.setTimeout(() => this._clearDraft(), PENDING_TIMEOUT);
 
     try {
-      if (domain === "time") {
-        await this.hass.callService("time", "set_value", { entity_id: stateObj.entity_id, time });
-      } else {
-        await this.hass.callService("input_datetime", "set_datetime", { entity_id: stateObj.entity_id, time });
-      }
+      await this.hass.callService(call.domain, call.service, call.data);
       this._haptic("success");
     } catch (err) {
-      this._sent = null;
-      this._draft = null;
-      this.dispatchEvent(
-        new CustomEvent("hass-notification", {
-          detail: { message: String((err as Error)?.message ?? err) },
-          bubbles: true,
-          composed: true,
-        })
-      );
+      this._clearDraft();
+      this._fire("hass-notification", { message: String((err as Error)?.message ?? err) });
     }
   }
 
   private _confirm(): void {
     this._apply();
-    if (this._config?.display_mode !== "inline") this._expanded = false;
+    if (!this._inline) this._open = null;
   }
 
   private _cancel(): void {
+    window.clearTimeout(this._applyTimer);
     this._draft = null;
-    if (this._config?.display_mode !== "inline") this._expanded = false;
+    this._changed.clear();
+    if (!this._inline) this._open = null;
+  }
+
+  // ---------------------------------------------------------------- wheels
+
+  /** Keep wheel item lists stable between renders, so the wheels do not rebuild. */
+  private _items(key: string, build: () => WheelItem[]): WheelItem[] {
+    let items = this._memo.get(key);
+    if (!items) {
+      items = build();
+      this._memo.set(key, items);
+    }
+    return items;
+  }
+
+  private _wheel(part: Part, key: string, items: WheelItem[], value: number | string, opts: {
+    loop?: boolean;
+    align?: string;
+    label: string;
+    wide?: boolean;
+  }) {
+    return html`<ctp-wheel-column
+      class=${opts.wide ? "wide" : ""}
+      align=${opts.align ?? "center"}
+      .label=${opts.label}
+      .loop=${!!opts.loop && items.length > 5}
+      .items=${items}
+      .value=${value}
+      @wheel-change=${(e: CustomEvent) => this._onWheelChange(part, key, e.detail.value)}
+    ></ctp-wheel-column>`;
+  }
+
+  private _timeWheels(t: TimeValue) {
+    const twelve = this._twelveHour;
+    const step = this._minuteStep;
+    const seconds = !!this._config?.show_seconds;
+    const l = (k: "hour" | "minute" | "second" | "period") => localize(this.hass, k);
+
+    const hours = twelve
+      ? this._items("h12", () => Array.from({ length: 12 }, (_, i) => ({ value: i || 12, label: String(i || 12) })))
+      : this._items("h24", () => Array.from({ length: 24 }, (_, i) => ({ value: i, label: pad2(i) })));
+    const minutes = this._items(`m${step}`, () =>
+      Array.from({ length: Math.ceil(60 / step) }, (_, i) => ({ value: i * step, label: pad2(i * step) }))
+    );
+    const [am, pm] = dayPeriodLabels(this.hass);
+
+    return html`
+      ${this._wheel("time", "h", hours, twelve ? t.h % 12 || 12 : t.h, { loop: true, align: "end", label: l("hour") })}
+      ${this._wheel("time", "m", minutes, t.m, {
+        loop: true,
+        align: seconds || twelve ? "center" : "start",
+        label: l("minute"),
+      })}
+      ${seconds
+        ? this._wheel(
+            "time",
+            "s",
+            this._items("s", () => Array.from({ length: 60 }, (_, i) => ({ value: i, label: pad2(i) }))),
+            t.s,
+            { loop: true, align: twelve ? "center" : "start", label: l("second") }
+          )
+        : nothing}
+      ${twelve
+        ? this._wheel(
+            "time",
+            "period",
+            this._items(`period-${am}-${pm}`, () => [
+              { value: "am", label: am },
+              { value: "pm", label: pm },
+            ]),
+            t.h >= 12 ? "pm" : "am",
+            { align: "start", label: l("period") }
+          )
+        : nothing}
+    `;
+  }
+
+  private _dateWheels(d: DateValue) {
+    const lang = this.hass?.locale?.language ?? this.hass?.language ?? "";
+    const thisYear = new Date().getFullYear();
+    const fromYear = Math.min(thisYear - YEAR_SPAN, d.y);
+    const toYear = Math.max(thisYear + YEAR_SPAN, d.y);
+    const dim = daysInMonth(d.y, d.mo);
+
+    const wheels = {
+      day: () =>
+        this._wheel(
+          "date",
+          "d",
+          this._items(`d${dim}`, () => Array.from({ length: dim }, (_, i) => ({ value: i + 1, label: String(i + 1) }))),
+          d.d,
+          { loop: true, label: localize(this.hass, "day") }
+        ),
+      month: () =>
+        this._wheel(
+          "date",
+          "mo",
+          this._items(`mo-${lang}`, () => monthNames(this.hass).map((label, i) => ({ value: i + 1, label }))),
+          d.mo,
+          { loop: true, label: localize(this.hass, "month"), wide: true }
+        ),
+      year: () =>
+        this._wheel(
+          "date",
+          "y",
+          this._items(`y${fromYear}-${toYear}`, () =>
+            Array.from({ length: toYear - fromYear + 1 }, (_, i) => ({ value: fromYear + i, label: String(fromYear + i) }))
+          ),
+          d.y,
+          { label: localize(this.hass, "year") }
+        ),
+    };
+    return dateOrder(this.hass).map((part) => wheels[part]());
   }
 
   // ---------------------------------------------------------------- render
-
-  private _wheels(value: TimeValue) {
-    const twelve = this._twelveHour;
-    const step = this._minuteStep;
-
-    const hours: WheelItem[] = twelve
-      ? Array.from({ length: 12 }, (_, i) => ({ value: i === 0 ? 12 : i, label: String(i === 0 ? 12 : i) }))
-      : Array.from({ length: 24 }, (_, i) => ({ value: i, label: pad2(i) }));
-    const minutes: WheelItem[] = Array.from({ length: Math.ceil(60 / step) }, (_, i) => ({
-      value: i * step,
-      label: pad2(i * step),
-    }));
-    const seconds: WheelItem[] = Array.from({ length: 60 }, (_, i) => ({ value: i, label: pad2(i) }));
-    const [am, pm] = dayPeriodLabels(this.hass);
-    const hourValue = twelve ? (value.h % 12 === 0 ? 12 : value.h % 12) : value.h;
-
-    return html`
-      <div class="wheels" @wheel-tick=${() => this._haptic("selection")}>
-        <div class="band"></div>
-        <ctp-wheel-column
-          align="end"
-          .label=${localize(this.hass, "hour")}
-          loop
-          .items=${hours}
-          .value=${hourValue}
-          @wheel-change=${(e: CustomEvent) => this._onWheelChange("h", e.detail.value)}
-        ></ctp-wheel-column>
-        <ctp-wheel-column
-          align=${this._config?.show_seconds || twelve ? "center" : "start"}
-          .label=${localize(this.hass, "minute")}
-          .loop=${minutes.length > 5}
-          .items=${minutes}
-          .value=${value.m}
-          @wheel-change=${(e: CustomEvent) => this._onWheelChange("m", e.detail.value)}
-        ></ctp-wheel-column>
-        ${this._config?.show_seconds
-          ? html`<ctp-wheel-column
-              align=${twelve ? "center" : "start"}
-              .label=${localize(this.hass, "second")}
-              loop
-              .items=${seconds}
-              .value=${value.s}
-              @wheel-change=${(e: CustomEvent) => this._onWheelChange("s", e.detail.value)}
-            ></ctp-wheel-column>`
-          : nothing}
-        ${twelve
-          ? html`<ctp-wheel-column
-              align="start"
-              .label=${localize(this.hass, "period")}
-              .items=${[
-                { value: "am", label: am },
-                { value: "pm", label: pm },
-              ]}
-              .value=${value.h >= 12 ? "pm" : "am"}
-              @wheel-change=${(e: CustomEvent) => this._onWheelChange("period", e.detail.value)}
-            ></ctp-wheel-column>`
-          : nothing}
-      </div>
-    `;
-  }
 
   private _secondary() {
     const info = this._config?.secondary_info;
     const stateObj = this._stateObj;
     if (!stateObj || !info || info === "none") return nothing;
-    const datetime = info === "last-updated" ? stateObj.last_updated : stateObj.last_changed;
-    return html`<span class="secondary">
-      <ha-relative-time .hass=${this.hass} .datetime=${datetime} capitalize></ha-relative-time>
-    </span>`;
+    const iso = info === "last-updated" ? stateObj.last_updated : stateObj.last_changed;
+    return html`<span class="secondary">${formatRelative(iso, this.hass)}</span>`;
+  }
+
+  private _pill(part: Part, value: DateTimeValue | null) {
+    const v = part === "date" ? value?.date : value?.time;
+    const text = v
+      ? part === "date"
+        ? formatDate(v as DateValue, this.hass)
+        : formatTime(v as TimeValue, this._twelveHour, !!this._config?.show_seconds, this.hass)
+      : "– –";
+    const open = this._open === part;
+    const draft = this._changed.has(part) && !!this._draft;
+    return html`<button
+      class="pill ${open ? "active" : ""} ${draft ? "draft" : ""}"
+      ?disabled=${isUnavailable(this._stateObj)}
+      aria-expanded=${open ? "true" : "false"}
+      aria-label="${localize(this.hass, part)}: ${text}"
+      @click=${() => this._togglePart(part)}
+    >
+      ${text}
+    </button>`;
   }
 
   protected render() {
     if (!this._config || !this.hass) return nothing;
 
+    const config = this._config;
     const error = this._error();
     const stateObj = this._stateObj;
-    const name = this._config.name ?? stateObj?.attributes.friendly_name ?? this._config.entity ?? "";
-    const color = resolveColor(this._config.icon_color);
+    const iconStateObj = this._iconStateObj;
+    const name = config.name ?? stateObj?.attributes.friendly_name ?? config.entity ?? "";
     const value = this._value;
-    const unavailable = this._unavailable;
-    const inline = this._config.display_mode === "inline";
-    const expanded = this._expanded && !!value && !error;
-    const confirm = this._config.apply_mode === "confirm";
+    const unavailable = isUnavailable(stateObj);
+    const parts = this._parts;
+    const open = !error && value && this._open ? this._open : null;
+    const confirm = config.apply_mode === "confirm";
 
-    const pillText = value
-      ? formatTime(value, this._twelveHour, !!this._config.show_seconds, this.hass)
-      : "– –:– –";
+    const iconAction = config.icon_tap_action ?? (config.icon_entity ? "toggle" : "more-info");
+    const iconActive = config.icon_entity ? isActive(iconStateObj) : !unavailable && !error;
+    const iconName = config.icon_entity
+      ? (iconStateObj?.attributes.friendly_name ?? config.icon_entity)
+      : name;
+    const iconLabel =
+      iconAction === "toggle" && config.icon_entity
+        ? localize(this.hass, "toggle_aria", { name: iconName })
+        : localize(this.hass, "more_info_aria", { name: iconName });
 
     return html`
-      <ha-card class=${expanded ? "expanded" : ""} style="--ctp-color:${color}">
+      <ha-card style="--ctp-color:${resolveColor(config.icon_color)}">
         <div class="container">
           <div class="row">
-            <div
-              class="shape ${unavailable || error ? "disabled" : ""}"
-              role="button"
-              tabindex="0"
-              aria-label=${name}
-              @click=${this._moreInfo}
-              @keydown=${(e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && this._moreInfo()}
+            <button
+              class="shape ${iconActive ? "" : "inactive"}"
+              aria-label=${iconLabel}
+              aria-pressed=${iconAction === "toggle" && config.icon_entity ? String(iconActive) : nothing}
+              ?disabled=${iconAction === "none"}
+              @click=${this._iconAction}
             >
               <ha-state-icon
                 .hass=${this.hass}
-                .stateObj=${stateObj}
-                .icon=${this._config.icon || (stateObj ? undefined : "mdi:clock-outline")}
+                .stateObj=${iconStateObj}
+                .icon=${config.icon || (iconStateObj ? undefined : "mdi:calendar-clock")}
               ></ha-state-icon>
-            </div>
+            </button>
             <div class="info">
               <span class="primary">${name}</span>
               ${error
@@ -353,28 +512,25 @@ export class CupertinoTimePickerCard extends LitElement {
                   ? html`<span class="secondary">${localize(this.hass, "unavailable")}</span>`
                   : this._secondary()}
             </div>
-            ${error
-              ? nothing
-              : html`<button
-                  class="pill ${expanded ? "active" : ""} ${this._draft ? "draft" : ""}"
-                  ?disabled=${unavailable}
-                  ?inert=${inline}
-                  aria-expanded=${expanded ? "true" : "false"}
-                  @click=${this._toggle}
-                >
-                  ${pillText}
-                </button>`}
+            ${error ? nothing : html`<div class="pills">${parts.map((p) => this._pill(p, value))}</div>`}
           </div>
-          <div class="collapse ${expanded ? "open" : ""}">
+          <div class="collapse ${open ? "open" : ""}">
             <div class="collapse-inner">
-              ${expanded && value
+              ${open && value
                 ? html`
-                    ${this._wheels(value)}
+                    <div
+                      class="wheels ${open}"
+                      role="group"
+                      aria-label=${localize(this.hass, open)}
+                      @wheel-tick=${() => this._haptic("selection")}
+                    >
+                      <div class="band"></div>
+                      ${open === "date" && value.date ? this._dateWheels(value.date) : nothing}
+                      ${open === "time" && value.time ? this._timeWheels(value.time) : nothing}
+                    </div>
                     ${confirm
                       ? html`<div class="actions">
-                          <button class="text-button" @click=${this._cancel}>
-                            ${localize(this.hass, "cancel")}
-                          </button>
+                          <button class="text-button" @click=${this._cancel}>${localize(this.hass, "cancel")}</button>
                           <button class="text-button strong" ?disabled=${!this._draft} @click=${this._confirm}>
                             ${localize(this.hass, "done")}
                           </button>
@@ -405,6 +561,7 @@ export class CupertinoTimePickerCard extends LitElement {
       /* iOS "tertiarySystemFill" */
       --ctp-fill: rgba(118, 118, 128, 0.12);
       --ctp-band: rgba(118, 118, 128, 0.12);
+      --ctp-inactive: var(--disabled-text-color, #9e9e9e);
       display: block;
       height: 100%;
     }
@@ -416,7 +573,6 @@ export class CupertinoTimePickerCard extends LitElement {
       height: 100%;
       box-sizing: border-box;
       overflow: hidden;
-      transition: box-shadow 180ms ease-in-out, border-color 180ms ease-in-out;
     }
     .container {
       display: flex;
@@ -426,14 +582,22 @@ export class CupertinoTimePickerCard extends LitElement {
     }
     .row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--spacing);
       min-height: var(--icon-size);
     }
+    button {
+      font: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
 
     /* Mushroom shape icon */
     .shape {
-      position: relative;
+      appearance: none;
+      border: none;
+      padding: 0;
+      margin: 0;
       flex: none;
       width: var(--icon-size);
       height: var(--icon-size);
@@ -445,19 +609,22 @@ export class CupertinoTimePickerCard extends LitElement {
       color: var(--ctp-color);
       background-color: color-mix(in srgb, var(--ctp-color) 20%, transparent);
       transition: background-color 280ms ease-in-out, color 280ms ease-in-out, transform 120ms ease;
-      outline: none;
       --mdc-icon-size: var(--mush-icon-symbol-size, 0.667em);
       font-size: var(--icon-size);
     }
-    .shape:active {
+    .shape:active:not([disabled]) {
       transform: scale(0.94);
     }
     .shape:focus-visible {
-      box-shadow: 0 0 0 2px var(--ctp-color);
+      outline: 2px solid var(--ctp-color);
+      outline-offset: 2px;
     }
-    .shape.disabled {
-      color: var(--disabled-text-color, var(--disabled-color));
-      background-color: color-mix(in srgb, var(--disabled-text-color, #9e9e9e) 20%, transparent);
+    .shape[disabled] {
+      cursor: default;
+    }
+    .shape.inactive {
+      color: var(--ctp-inactive);
+      background-color: color-mix(in srgb, var(--ctp-inactive) 20%, transparent);
     }
     .shape ha-state-icon {
       display: flex;
@@ -465,8 +632,8 @@ export class CupertinoTimePickerCard extends LitElement {
     }
 
     .info {
-      flex: 1 1 auto;
-      min-width: 0;
+      flex: 1 1 80px;
+      min-width: 80px;
       display: flex;
       flex-direction: column;
     }
@@ -493,7 +660,12 @@ export class CupertinoTimePickerCard extends LitElement {
       white-space: normal;
     }
 
-    /* iOS compact time "pill" */
+    /* iOS compact date/time "pills" */
+    .pills {
+      display: flex;
+      gap: 6px;
+      margin-left: auto;
+    }
     .pill {
       flex: none;
       appearance: none;
@@ -509,9 +681,9 @@ export class CupertinoTimePickerCard extends LitElement {
       font-weight: 400;
       letter-spacing: -0.01em;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
       cursor: pointer;
       transition: color 180ms ease, background-color 180ms ease, transform 120ms ease;
-      -webkit-tap-highlight-color: transparent;
     }
     .pill:active:not([disabled]) {
       transform: scale(0.96);
@@ -526,9 +698,6 @@ export class CupertinoTimePickerCard extends LitElement {
     }
     .pill[disabled] {
       color: var(--disabled-text-color, #9e9e9e);
-      cursor: default;
-    }
-    .pill[inert] {
       cursor: default;
     }
 
@@ -558,6 +727,13 @@ export class CupertinoTimePickerCard extends LitElement {
         transform: none;
       }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .collapse,
+      .collapse.open .collapse-inner {
+        transition: none;
+        animation: none;
+      }
+    }
 
     /* Wheels */
     .wheels {
@@ -567,6 +743,9 @@ export class CupertinoTimePickerCard extends LitElement {
       max-width: 320px;
       margin: var(--spacing) auto 0;
       font-family: var(--cupertino-font);
+    }
+    .wheels.date {
+      max-width: 360px;
     }
     .band {
       position: absolute;
@@ -581,6 +760,10 @@ export class CupertinoTimePickerCard extends LitElement {
     }
     ctp-wheel-column {
       max-width: 96px;
+    }
+    ctp-wheel-column.wide {
+      flex-grow: 2;
+      max-width: 170px;
     }
 
     .actions {
@@ -622,15 +805,17 @@ w.customCards = w.customCards || [];
 if (!w.customCards.some((c: { type: string }) => c.type === CARD_TAG)) {
   w.customCards.push({
     type: CARD_TAG,
-    name: "Cupertino Time Picker Card",
-    description: "iOS-style wheel time picker for input_datetime and time entities, in Mushroom style.",
+    name: CARD_NAME,
+    description: "iOS-style wheel picker for dates and times (input_datetime, date, time, datetime), in Mushroom style.",
     preview: true,
     documentationURL: "https://github.com/Michirieger/cupertino-time-picker-card",
+    getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
+      pickerEntity(hass, entityId) ? { config: { type: `custom:${CARD_TAG}`, entity: entityId } } : null,
   });
 }
 
 console.info(
-  `%c CUPERTINO-TIME-PICKER-CARD %c ${VERSION} `,
+  `%c CUPERTINO-TIME-PICKER-CARD %c ${__VERSION__} `,
   "color:#fff;background:#007aff;font-weight:600;border-radius:4px 0 0 4px;padding:2px 4px",
   "color:#007aff;background:rgba(0,122,255,.12);border-radius:0 4px 4px 0;padding:2px 4px"
 );
