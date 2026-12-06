@@ -1,6 +1,6 @@
 {
   "name": "cupertino-date-time-picker-card",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Home Assistant dashboard card: iOS (Cupertino) style wheel picker for dates and times, styled like Mushroom cards.",
   "type": "module",
   "main": "dist/cupertino-date-time-picker-card.js",

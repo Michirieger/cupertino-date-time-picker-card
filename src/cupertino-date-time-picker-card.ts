@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import "./wheel-column";
-import { getConfigForm } from "./config-form";
+import { EDITOR_TAG } from "./editor";
 import type {
   CupertinoDateTimePickerCardConfig,
   DateTimeValue,
@@ -47,6 +47,8 @@ const AUTO_APPLY_DELAY = 900;
 const PENDING_TIMEOUT = 5000;
 /** Years shown around today (and around the current value) on the year wheel. */
 const YEAR_SPAN = 10;
+/** Below this card width, the wheels use short month names and tighter spacing. */
+const NARROW_WIDTH = 330;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -62,17 +64,20 @@ export class CupertinoDateTimePickerCard extends LitElement {
   @state() private _open: Part | null = null;
   /** Value picked in the wheels that HA has not confirmed yet. */
   @state() private _draft: DateTimeValue | null = null;
+  /** The card is too narrow for full month names and wide wheel padding. */
+  @state() private _narrow = false;
 
   private _changed = new Set<Part>();
   private _applyTimer?: number;
   private _pendingTimer?: number;
   private _sent: { value: DateTimeValue; parts: Part[] } | null = null;
   private _memo = new Map<string, WheelItem[]>();
+  private _resizeObserver?: ResizeObserver;
 
   // ---------------------------------------------------------------- HA card API
 
-  static getConfigForm() {
-    return getConfigForm();
+  static getConfigElement() {
+    return document.createElement(EDITOR_TAG);
   }
 
   static getStubConfig(hass: HomeAssistant, entities: string[] = [], entitiesFallback: string[] = []) {
@@ -106,12 +111,26 @@ export class CupertinoDateTimePickerCard extends LitElement {
   }
 
   getGridOptions() {
-    const both = this._parts.length > 1;
-    return { columns: both ? 12 : 6, min_columns: 6, rows: "auto" };
+    // Date wheels (day, month, year) need the full width of a section to show
+    // whole month names; the time wheels fit into half of it.
+    const withDate = this._parts.includes("date") || !this._stateObj;
+    return { columns: withDate ? 12 : 6, min_columns: 6, rows: "auto" };
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (typeof ResizeObserver !== "undefined") {
+      this._resizeObserver ??= new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect.width ?? 0;
+        if (width > 0) this._narrow = width < NARROW_WIDTH;
+      });
+      this._resizeObserver.observe(this);
+    }
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._resizeObserver?.disconnect();
     window.clearTimeout(this._applyTimer);
     window.clearTimeout(this._pendingTimer);
   }
@@ -190,6 +209,7 @@ export class CupertinoDateTimePickerCard extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     if (changed.has("hass")) this.toggleAttribute("dark", !!this.hass?.themes?.darkMode);
+    if (changed.has("_narrow")) this.toggleAttribute("narrow", this._narrow);
   }
 
   private _clearDraft(): void {
@@ -403,6 +423,7 @@ export class CupertinoDateTimePickerCard extends LitElement {
     const fromYear = Math.min(thisYear - YEAR_SPAN, d.y);
     const toYear = Math.max(thisYear + YEAR_SPAN, d.y);
     const dim = daysInMonth(d.y, d.mo);
+    const monthStyle = this._narrow ? "short" : "long";
 
     const wheels = {
       day: () =>
@@ -417,7 +438,9 @@ export class CupertinoDateTimePickerCard extends LitElement {
         this._wheel(
           "date",
           "mo",
-          this._items(`mo-${lang}`, () => monthNames(this.hass).map((label, i) => ({ value: i + 1, label }))),
+          this._items(`mo-${lang}-${monthStyle}`, () =>
+            monthNames(this.hass, monthStyle).map((label, i) => ({ value: i + 1, label }))
+          ),
           d.mo,
           { loop: true, label: localize(this.hass, "month"), wide: true }
         ),
@@ -763,9 +786,22 @@ export class CupertinoDateTimePickerCard extends LitElement {
     ctp-wheel-column {
       max-width: 96px;
     }
-    ctp-wheel-column.wide {
-      flex-grow: 2;
+    /* Day and year take the width of their numbers, the month gets the rest. */
+    .wheels.date ctp-wheel-column {
+      flex: 0 0 auto;
+    }
+    .wheels.date ctp-wheel-column.wide {
+      flex: 1 1 0;
+      min-width: 0;
       max-width: 170px;
+    }
+    :host([narrow]) .wheels {
+      --ctp-wheel-auto-font-size: 19px;
+      --ctp-wheel-item-padding: 0 6px;
+    }
+    :host([narrow]) .pill {
+      padding: 6px 9px;
+      font-size: 16px;
     }
 
     .actions {

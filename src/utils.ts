@@ -70,12 +70,15 @@ export function entityParts(stateObj: HassEntity): Part[] {
   }
 }
 
-/** The parts the card shows: the configured mode, limited to what the entity holds. */
+/**
+ * The parts the card shows. The entity decides what is possible: a date entity
+ * always shows the date, a time entity the time. Only an entity with both parts
+ * can be limited to one of them with `mode`; a mode it can not show is ignored.
+ */
 export function shownParts(stateObj: HassEntity, mode: PickerMode | undefined): Part[] {
   const available = entityParts(stateObj);
-  if (!mode || mode === "auto") return available;
-  const wanted: Part[] = mode === "datetime" ? ["date", "time"] : [mode];
-  return wanted.filter((p) => available.includes(p));
+  if (!mode || mode === "auto" || mode === "datetime") return available;
+  return available.includes(mode) ? [mode] : available;
 }
 
 /** Whether the icon entity counts as "on", to color the icon like Mushroom does. */
@@ -259,8 +262,8 @@ export function formatDate(d: DateValue, hass?: HomeAssistant): string {
 }
 
 /** Month names for the month wheel, January first. */
-export function monthNames(hass?: HomeAssistant): string[] {
-  const fmt = new Intl.DateTimeFormat(language(hass), { month: "long" });
+export function monthNames(hass?: HomeAssistant, style: "long" | "short" = "long"): string[] {
+  const fmt = new Intl.DateTimeFormat(language(hass), { month: style });
   return Array.from({ length: 12 }, (_, i) => {
     const name = fmt.format(new Date(2000, i, 1));
     return name.charAt(0).toLocaleUpperCase(language(hass)) + name.slice(1);

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.0.2
+
+- The entity decides which modes are possible: the editor offers `mode` only for
+  entities that hold a date and a time; `date` and `time` entities hide it. Time
+  options (hour format, minute step, seconds) only show when a time is picked.
+- The editor no longer writes options that are at their default into the YAML.
+- Better default size: cards with a date suggest the full width in sections views.
+- Narrow cards use short month names and a tighter layout, so day, month and year
+  no longer get cut off.
+
 ## v2.0.1
 
 No changes to the card itself.

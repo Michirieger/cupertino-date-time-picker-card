@@ -96,7 +96,7 @@ The Marketplace and HACS register the dashboard resource for you.
 1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest).
 2. Copy it to the `www` folder in your Home Assistant configuration folder (create the folder if it does not exist).
 3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource** and enter:
-   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.1`
+   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.2`
    - Resource type: **JavaScript module**
 4. Reload your browser.
 
@@ -192,7 +192,7 @@ until you select **Done**.
 | `name` | string | friendly name | Card title |
 | `icon` | string | entity icon | e.g. `mdi:alarm` |
 | `icon_color` | string | `blue` | Mushroom color name (`red`, `orange`, `amber`, `green`, `teal`, `blue`, `purple`, …) or any CSS color |
-| `mode` | `auto` \| `date` \| `time` \| `datetime` | `auto` | What to pick. `auto` shows everything the entity holds. |
+| `mode` | `auto` \| `date` \| `time` \| `datetime` | `auto` | What to pick. `auto` shows everything the entity holds. Only for entities with date **and** time (`datetime`, `input_datetime` with both); `date` and `time` entities set the mode themselves. |
 | `hour_format` | `auto` \| `24` \| `12` | `auto` | `auto` follows the HA user profile |
 | `minute_step` | number | `1` | Minute interval (1–30) |
 | `show_seconds` | boolean | `false` | Show a seconds wheel |
@@ -263,9 +263,10 @@ Open the browser console (<kbd>F12</kbd>). The card logs `CUPERTINO-DATE-TIME-PI
 New releases can take a few hours to show up. In the Marketplace or HACS, open the
 repository, select **⋮ → Update information**, and check again.
 
-**The card says "This entity does not hold the selected mode".**
-`mode` asks for a part the entity does not have, e.g. `mode: date` on a time-only
-`input_datetime`. Change `mode`, or enable the date or time in the helper's settings.
+**The card shows a date although I set `mode: time` (or the other way round).**
+The entity does not hold that part, e.g. `mode: time` on a `date` entity. The card then
+shows what the entity holds. The visual editor only offers `mode` for entities that
+hold both a date and a time.
 
 **A `datetime` entity shows another time than I expect.**
 The card shows and sets `datetime` entities in the time zone of Home Assistant

@@ -253,14 +253,16 @@ export class CtpWheelColumn extends LitElement {
       height: var(--item-height);
       line-height: var(--item-height);
       scroll-snap-align: center;
-      padding: 0 14px;
+      padding: var(--ctp-wheel-item-padding, 0 14px);
       text-align: center;
-      font-size: var(--ctp-wheel-font-size, 21px);
+      font-size: var(--ctp-wheel-font-size, var(--ctp-wheel-auto-font-size, 21px));
       font-weight: 400;
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.01em;
       color: var(--ctp-wheel-text-color, var(--primary-text-color));
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
       backface-visibility: hidden;
       transform-origin: center center;
       user-select: none;
