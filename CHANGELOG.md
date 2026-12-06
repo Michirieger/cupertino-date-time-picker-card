@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.1
+
+No changes to the card itself.
+
+- Complete README: requirements, step-by-step installation, troubleshooting &
+  FAQ, known limitations, support and contributing
+- Screenshots show in HACS and the Marketplace
+- Issue templates for bugs, feature requests and translations
+
 ## v2.0.0
 
 **Renamed:** the repository, the file and the card type are now

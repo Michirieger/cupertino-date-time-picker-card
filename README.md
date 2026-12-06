@@ -92,7 +92,7 @@ The Marketplace and HACS register the dashboard resource for you.
 1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest).
 2. Copy it to the `www` folder in your Home Assistant configuration folder (create the folder if it does not exist).
 3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource** and enter:
-   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.0`
+   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.1`
    - Resource type: **JavaScript module**
 4. Reload your browser.
 
