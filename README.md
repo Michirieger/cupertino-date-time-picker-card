@@ -14,7 +14,7 @@ A Home Assistant dashboard card for setting a **date, a time, or both**, with
 </details>
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-time-picker-card&category=plugin)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
 <!-- ha-marketplace:exclude-end -->
 
 ## Features
@@ -51,17 +51,27 @@ Use the button above, or:
 
 1. Open **Settings → Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.10 and older).
 2. Add this repository as a custom repository of type **Dashboard**:
-   `https://github.com/Michirieger/cupertino-time-picker-card`
+   `https://github.com/Michirieger/cupertino-date-time-picker-card`
 3. Install **Cupertino Date & Time Picker** and reload your browser.
 
 ### Manual
 
-1. Download `cupertino-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-time-picker-card/releases/latest) and copy it to `config/www/`.
+1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest) and copy it to `config/www/`.
 2. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**:
-   - URL: `/local/cupertino-time-picker-card.js?v=1.1.0`
+   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.0`
    - Type: **JavaScript module**
 3. Reload your browser. When updating, bump the version in the URL.
 <!-- ha-marketplace:exclude-end -->
+
+## Upgrading from 1.x
+
+Version 2.0.0 renamed the repository, the file and the card type from
+`cupertino-time-picker-card` to `cupertino-date-time-picker-card`.
+
+- **Marketplace / HACS:** just update. The resource is swapped for you.
+- **Manual install:** replace the old file and resource with `cupertino-date-time-picker-card.js`.
+- **Dashboards:** nothing to do. `type: custom:cupertino-time-picker-card` keeps
+  working; new cards use `type: custom:cupertino-date-time-picker-card`.
 
 ## Usage
 
@@ -70,7 +80,7 @@ suggested when you pick a date or time entity. Everything can be set up in the
 visual editor. In YAML:
 
 ```yaml
-type: custom:cupertino-time-picker-card
+type: custom:cupertino-date-time-picker-card
 entity: input_datetime.alarm
 icon_color: orange
 ```
@@ -78,7 +88,7 @@ icon_color: orange
 Alarm time with an icon that turns the wake-up automation on and off:
 
 ```yaml
-type: custom:cupertino-time-picker-card
+type: custom:cupertino-date-time-picker-card
 entity: input_datetime.alarm
 icon_color: orange
 icon_entity: automation.wake_up
@@ -87,7 +97,7 @@ icon_entity: automation.wake_up
 Date only, always open:
 
 ```yaml
-type: custom:cupertino-time-picker-card
+type: custom:cupertino-date-time-picker-card
 entity: date.waste_collection
 icon_color: green
 display_mode: inline
@@ -96,7 +106,7 @@ display_mode: inline
 Date and time, 15-minute steps, confirmed with **Done**:
 
 ```yaml
-type: custom:cupertino-time-picker-card
+type: custom:cupertino-date-time-picker-card
 entity: datetime.vacation_start
 icon_color: blue
 minute_step: 15
@@ -185,7 +195,7 @@ mocked Home Assistant; serve the project folder with any local web server
 language, `&dark` for the dark theme.
 
 To release: bump the version in `package.json` (the card reads it at build time),
-build, commit, and publish a GitHub release named after the version. The release
+build, commit, and publish a GitHub release tagged `v<version>` (e.g. `v2.0.0`). The release
 workflow attaches the built file to it.
 
 ## License

@@ -90,11 +90,11 @@
     function update() { const h = { ...hass, states: { ...states } }; cards.forEach((c) => (c.hass = h)); }
   </script>
   <script type="module">
-    import "../dist/cupertino-time-picker-card.js";
+    import "../dist/cupertino-date-time-picker-card.js";
     const grid = document.getElementById("grid");
     for (const cfg of configs) {
-      const el = document.createElement("cupertino-time-picker-card");
-      el.setConfig({ type: "custom:cupertino-time-picker-card", ...cfg });
+      const el = document.createElement("cupertino-date-time-picker-card");
+      el.setConfig({ type: "custom:cupertino-date-time-picker-card", ...cfg });
       cards.push(el);
       const cell = document.createElement("div");
       cell.appendChild(el);

@@ -22,7 +22,7 @@ export type SecondaryInfo = "none" | "last-changed" | "last-updated";
 export type PickerMode = "auto" | "date" | "time" | "datetime";
 export type IconTapAction = "more-info" | "toggle" | "none";
 
-export interface CupertinoTimePickerCardConfig {
+export interface CupertinoDateTimePickerCardConfig {
   type: string;
   entity?: string;
   name?: string;

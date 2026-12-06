@@ -7,9 +7,9 @@ import terser from "@rollup/plugin-terser";
 const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
 
 export default {
-  input: "src/cupertino-time-picker-card.ts",
+  input: "src/cupertino-date-time-picker-card.ts",
   output: {
-    file: "dist/cupertino-time-picker-card.js",
+    file: "dist/cupertino-date-time-picker-card.js",
     format: "es",
     inlineDynamicImports: true,
   },

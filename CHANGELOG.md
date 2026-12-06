@@ -1,0 +1,32 @@
+# Changelog
+
+## v2.0.0
+
+**Renamed:** the repository, the file and the card type are now
+`cupertino-date-time-picker-card`. Existing dashboards keep working: the old
+type `custom:cupertino-time-picker-card` is still registered. If you installed
+the file by hand, replace the old file and resource with
+`cupertino-date-time-picker-card.js`.
+
+### New
+
+- Dates: `input_datetime` (date, time or both), `date`, `time` and `datetime`
+  entities, with iOS-style day/month/year wheels in the order of your language
+- `mode` option to pick only the date or only the time of an entity
+- Optional `icon_entity`: the icon shows its state and toggles, runs or presses
+  it (automations, input booleans, switches, lights, scripts, scenes, buttons, …)
+- `icon_tap_action`: `more-info`, `toggle` or `none`
+- Visual editor with translated fields, options, help texts and sections
+- Suggested in the card picker for date and time entities
+
+### Improved
+
+- Accessibility: native buttons, screen reader values for the wheels,
+  reduced motion support
+- No longer depends on internal Home Assistant elements for the editor and
+  the relative time
+- Ready for the Home Assistant Marketplace
+
+## 1.0.0
+
+- First release: iOS-style wheel time picker in Mushroom style, 18 languages

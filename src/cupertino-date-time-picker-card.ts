@@ -3,7 +3,7 @@ import { property, state } from "lit/decorators.js";
 import "./wheel-column";
 import { getConfigForm } from "./config-form";
 import type {
-  CupertinoTimePickerCardConfig,
+  CupertinoDateTimePickerCardConfig,
   DateTimeValue,
   DateValue,
   HassEntity,
@@ -36,7 +36,9 @@ import {
 } from "./utils";
 
 declare const __VERSION__: string;
-const CARD_TAG = "cupertino-time-picker-card";
+const CARD_TAG = "cupertino-date-time-picker-card";
+/** The tag used before 2.0.0; still registered so existing dashboards keep working. */
+const LEGACY_TAG = "cupertino-time-picker-card";
 const CARD_NAME = "Cupertino Date & Time Picker";
 
 /** Delay before an auto-applied value is sent, so several wheels can be turned first. */
@@ -53,9 +55,9 @@ function pickerEntity(hass: HomeAssistant, entityId: string): boolean {
   return !!stateObj && SUPPORTED_DOMAINS.includes(domainOf(entityId)) && shownParts(stateObj, "auto").length > 0;
 }
 
-export class CupertinoTimePickerCard extends LitElement {
+export class CupertinoDateTimePickerCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
-  @state() private _config?: CupertinoTimePickerCardConfig;
+  @state() private _config?: CupertinoDateTimePickerCardConfig;
   /** The part whose wheels are open, if any. */
   @state() private _open: Part | null = null;
   /** Value picked in the wheels that HA has not confirmed yet. */
@@ -78,7 +80,7 @@ export class CupertinoTimePickerCard extends LitElement {
     return { entity: candidates.find((id) => pickerEntity(hass, id)) ?? "" };
   }
 
-  setConfig(config: CupertinoTimePickerCardConfig): void {
+  setConfig(config: CupertinoDateTimePickerCardConfig): void {
     if (!config) throw new Error("Invalid configuration");
     if (config.entity && !SUPPORTED_DOMAINS.includes(domainOf(config.entity))) {
       throw new Error(`Unsupported entity: ${config.entity}. Use one of: ${SUPPORTED_DOMAINS.join(", ")}`);
@@ -797,7 +799,10 @@ export class CupertinoTimePickerCard extends LitElement {
 }
 
 if (!customElements.get(CARD_TAG)) {
-  customElements.define(CARD_TAG, CupertinoTimePickerCard);
+  customElements.define(CARD_TAG, CupertinoDateTimePickerCard);
+}
+if (!customElements.get(LEGACY_TAG)) {
+  customElements.define(LEGACY_TAG, class extends CupertinoDateTimePickerCard {});
 }
 
 const w = window as any;
@@ -808,14 +813,14 @@ if (!w.customCards.some((c: { type: string }) => c.type === CARD_TAG)) {
     name: CARD_NAME,
     description: "iOS-style wheel picker for dates and times (input_datetime, date, time, datetime), in Mushroom style.",
     preview: true,
-    documentationURL: "https://github.com/Michirieger/cupertino-time-picker-card",
+    documentationURL: "https://github.com/Michirieger/cupertino-date-time-picker-card",
     getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
       pickerEntity(hass, entityId) ? { config: { type: `custom:${CARD_TAG}`, entity: entityId } } : null,
   });
 }
 
 console.info(
-  `%c CUPERTINO-TIME-PICKER-CARD %c ${__VERSION__} `,
+  `%c CUPERTINO-DATE-TIME-PICKER-CARD %c ${__VERSION__} `,
   "color:#fff;background:#007aff;font-weight:600;border-radius:4px 0 0 4px;padding:2px 4px",
   "color:#007aff;background:rgba(0,122,255,.12);border-radius:0 4px 4px 0;padding:2px 4px"
 );

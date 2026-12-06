@@ -21,4 +21,4 @@ jobs:
       - name: Attach card to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/cupertino-time-picker-card.js --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/cupertino-date-time-picker-card.js --clobber
