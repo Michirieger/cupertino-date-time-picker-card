@@ -21,8 +21,6 @@ A Home Assistant dashboard card for setting a **date, a time, or both**, with
 </details>
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
-
 ## Contents
 
 - [Features](#features)
@@ -77,7 +75,13 @@ picks up Mushroom theme variables if your theme sets them.
 
 ### Marketplace / HACS (recommended)
 
-Click the **Open your Home Assistant instance** button above, or add the repository by hand:
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
+
+Click the button: it opens this card in the Marketplace (Home Assistant 2026.11 and later)
+or in HACS (2026.10 and older) of your own Home Assistant, and offers to add the
+repository if it is not known yet. Then select **Download** and reload your browser.
+
+Or add the repository by hand:
 
 1. Open **Settings → Marketplace** (Home Assistant 2026.11 and later) or **HACS** in the sidebar (2026.10 and older).
 2. Open the **⋮** menu in the top right and select **Custom repositories**.
