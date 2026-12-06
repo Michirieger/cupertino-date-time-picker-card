@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check the
+        [Troubleshooting & FAQ](https://github.com/Michirieger/cupertino-date-time-picker-card#troubleshooting--faq) first.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Card configuration
+      description: The YAML of the card (from the card editor, **Show code editor**).
+      render: yaml
+    validations:
+      required: true
+  - type: input
+    id: card_version
+    attributes:
+      label: Card version
+      description: Shown in the browser console as `CUPERTINO-DATE-TIME-PICKER-CARD x.y.z`.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: "**Settings → About**"
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Browser or app
+      placeholder: "Safari on iOS 26, Companion app 2026.11, Chrome 140 on Windows, …"
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language of your Home Assistant profile
+      placeholder: "de"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser console errors
+      description: Open the browser console (F12) and paste any errors.
+      render: text

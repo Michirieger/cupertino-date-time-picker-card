@@ -1,20 +1,44 @@
 # Cupertino Date & Time Picker
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![GitHub release](https://img.shields.io/github/v/release/Michirieger/cupertino-date-time-picker-card?sort=semver)](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Michirieger/cupertino-date-time-picker-card/total)](https://github.com/Michirieger/cupertino-date-time-picker-card/releases)
+[![Validate](https://github.com/Michirieger/cupertino-date-time-picker-card/actions/workflows/validate.yaml/badge.svg)](https://github.com/Michirieger/cupertino-date-time-picker-card/actions/workflows/validate.yaml)
+[![Build](https://github.com/Michirieger/cupertino-date-time-picker-card/actions/workflows/build.yml/badge.svg)](https://github.com/Michirieger/cupertino-date-time-picker-card/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/github/license/Michirieger/cupertino-date-time-picker-card)](LICENSE)
+
 A Home Assistant dashboard card for setting a **date, a time, or both**, with
 **iOS (Cupertino) style wheel pickers**, designed to sit right next to your
 [Mushroom](https://github.com/piitaya/lovelace-mushroom) cards.
 
-![Light theme](docs/demo-light.png)
+![Cupertino Date & Time Picker cards in the light theme](https://raw.githubusercontent.com/Michirieger/cupertino-date-time-picker-card/main/docs/demo-light.png)
 
 <details>
 <summary>Dark theme</summary>
 
-![Dark theme](docs/demo-dark.png)
+![Cupertino Date & Time Picker cards in the dark theme](https://raw.githubusercontent.com/Michirieger/cupertino-date-time-picker-card/main/docs/demo-dark.png)
 
 </details>
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Upgrading from 1.x](#upgrading-from-1x)
+- [Usage](#usage)
+- [Options](#options)
+- [Translations](#translations)
+- [Theming](#theming)
+- [Troubleshooting & FAQ](#troubleshooting--faq)
+- [Known limitations](#known-limitations)
+- [Support](#support)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 <!-- ha-marketplace:exclude-end -->
 
 ## Features
@@ -30,37 +54,50 @@ A Home Assistant dashboard card for setting a **date, a time, or both**, with
 - Haptic feedback in the Companion app
 - Light and dark theme, theme colors and Mushroom theme variables
 - Visual editor, suggested in the card picker for matching entities
-- Translated into 18 languages, including every field of the visual editor (see [Translations](#translations))
-- Works with a keyboard and screen readers
+- Translated into 18 languages, including every field of the visual editor
+- Works with a keyboard and screen readers, respects "reduce motion"
 
-Supported entities:
+## Requirements
 
-| Domain | What the card edits |
-|---|---|
-| `input_datetime` | Date and/or time, depending on the helper. With `mode`, only one part of a date-and-time helper. |
-| `date` | Date entities of integrations |
-| `time` | Time entities of integrations (e.g. a device's alarm time) |
-| `datetime` | Date and time entities of integrations. Shown and set in the time zone of Home Assistant. |
+- Home Assistant **2024.8** or later
+- At least one supported entity:
+
+| Domain | What the card edits | Where it comes from |
+|---|---|---|
+| `input_datetime` | Date and/or time, depending on the helper | **Settings → Devices & services → Helpers → Create helper → Date and/or time** |
+| `date` | Date | Integrations that provide date entities |
+| `time` | Time | Integrations that provide time entities, e.g. a device's alarm time |
+| `datetime` | Date and time | Integrations that provide date-and-time entities |
+
+Mushroom does **not** need to be installed. The card only borrows its look, and
+picks up Mushroom theme variables if your theme sets them.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Marketplace / HACS
+### Marketplace / HACS (recommended)
 
-Use the button above, or:
+Click the **Open your Home Assistant instance** button above, or add the repository by hand:
 
-1. Open **Settings → Marketplace** (Home Assistant 2026.11 and later) or **HACS** (2026.10 and older).
-2. Add this repository as a custom repository of type **Dashboard**:
-   `https://github.com/Michirieger/cupertino-date-time-picker-card`
-3. Install **Cupertino Date & Time Picker** and reload your browser.
+1. Open **Settings → Marketplace** (Home Assistant 2026.11 and later) or **HACS** in the sidebar (2026.10 and older).
+2. Open the **⋮** menu in the top right and select **Custom repositories**.
+3. Enter `https://github.com/Michirieger/cupertino-date-time-picker-card`, choose the type **Dashboard**, and select **Add**.
+4. Search for **Cupertino Date & Time Picker**, open it and select **Download**.
+5. Reload your browser (on the Companion app: **Settings → Companion app → Troubleshooting → Reset frontend cache**).
+
+The Marketplace and HACS register the dashboard resource for you.
 
 ### Manual
 
-1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest) and copy it to `config/www/`.
-2. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**:
+1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest).
+2. Copy it to the `www` folder in your Home Assistant configuration folder (create the folder if it does not exist).
+3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource** and enter:
    - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.0`
-   - Type: **JavaScript module**
-3. Reload your browser. When updating, bump the version in the URL.
+   - Resource type: **JavaScript module**
+4. Reload your browser.
+
+When you update by hand, replace the file and bump the `?v=` number in the resource URL,
+so browsers load the new version instead of a cached one.
 <!-- ha-marketplace:exclude-end -->
 
 ## Upgrading from 1.x
@@ -73,16 +110,23 @@ Version 2.0.0 renamed the repository, the file and the card type from
 - **Dashboards:** nothing to do. `type: custom:cupertino-time-picker-card` keeps
   working; new cards use `type: custom:cupertino-date-time-picker-card`.
 
+See the [changelog](CHANGELOG.md) for everything that changed.
+
 ## Usage
 
-The card shows up in the card picker as **Cupertino Date & Time Picker**, and is
-suggested when you pick a date or time entity. Everything can be set up in the
-visual editor. In YAML:
+### Visual editor
+
+1. Open a dashboard, select **Edit dashboard** and then **Add card**.
+2. Search for **Cupertino Date & Time Picker**, or pick a date or time entity – the card is suggested for it.
+3. Set it up in the editor. All options are explained below.
+
+### YAML
+
+Minimal configuration:
 
 ```yaml
 type: custom:cupertino-date-time-picker-card
 entity: input_datetime.alarm
-icon_color: orange
 ```
 
 Alarm time with an icon that turns the wake-up automation on and off:
@@ -112,6 +156,29 @@ icon_color: blue
 minute_step: 15
 apply_mode: confirm
 ```
+
+Only the time of a date-and-time helper, with seconds and a 12-hour clock:
+
+```yaml
+type: custom:cupertino-date-time-picker-card
+entity: input_datetime.next_run
+mode: time
+show_seconds: true
+hour_format: "12"
+```
+
+### How values are saved
+
+| Entity | Action the card calls |
+|---|---|
+| `input_datetime` | `input_datetime.set_datetime` with `date` and/or `time` (the other part is kept) |
+| `date` | `date.set_value` |
+| `time` | `time.set_value` |
+| `datetime` | `datetime.set_value`, in the time zone of Home Assistant |
+
+With `apply_mode: auto`, the value is saved about a second after the wheels stop,
+so you can turn several wheels first. With `apply_mode: confirm`, nothing is saved
+until you select **Done**.
 
 ## Options
 
@@ -163,9 +230,8 @@ formatted by the browser for that language.
 | `sv` | Svenska | | |
 | `da` | Dansk | | |
 
-Other languages fall back to English. To add or fix a language, copy
-`src/translations/en.ts` to `src/translations/<code>.ts`, translate the values and
-register it in `src/translations/index.ts`. Pull requests are welcome.
+Other languages fall back to English. Found a wrong word, or want to add a
+language? See [Contributing](#contributing).
 
 ## Theming
 
@@ -179,7 +245,54 @@ In addition:
 | `--ctp-wheel-font-size` | Font size of the wheels (default `21px`) |
 | `--ctp-wheel-text-color` | Text color of the wheels |
 
-## Development
+## Troubleshooting & FAQ
+
+**"Custom element doesn't exist: cupertino-date-time-picker-card"**
+The file is not loaded. Check that the resource exists under **Settings → Dashboards → ⋮ → Resources**,
+then reload the browser without cache (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>, on a Mac <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>).
+In the Companion app, use **Settings → Companion app → Troubleshooting → Reset frontend cache**.
+
+**Which version is loaded?**
+Open the browser console (<kbd>F12</kbd>). The card logs `CUPERTINO-DATE-TIME-PICKER-CARD` with its version.
+
+**I don't see an update in the Marketplace or HACS.**
+New releases can take a few hours to show up. In the Marketplace or HACS, open the
+repository, select **⋮ → Update information**, and check again.
+
+**The card says "This entity does not hold the selected mode".**
+`mode` asks for a part the entity does not have, e.g. `mode: date` on a time-only
+`input_datetime`. Change `mode`, or enable the date or time in the helper's settings.
+
+**A `datetime` entity shows another time than I expect.**
+The card shows and sets `datetime` entities in the time zone of Home Assistant
+(**Settings → System → General**), because that is how Home Assistant reads a time
+without a time zone. If your browser is in another time zone, the times differ by that offset.
+
+**The icon does nothing when I tap it.**
+`icon_tap_action: toggle` needs an `icon_entity`. Without one, a tap opens the details
+of the card's entity. With `icon_tap_action: none`, the icon does nothing on purpose.
+
+**Can I use the old `custom:cupertino-time-picker-card` type?**
+Yes. It still works, but new cards should use `custom:cupertino-date-time-picker-card`.
+
+## Known limitations
+
+- The year wheel shows ten years before and after today, extended to include the current value.
+- Only one set of wheels (date or time) is open at a time.
+- Haptic feedback only works in the Home Assistant Companion app.
+- The icon is drawn with Home Assistant's own icon element, which is not a stable API for
+  custom cards. A Home Assistant update could change it.
+
+## Support
+
+- Found a bug or have an idea? [Open an issue](https://github.com/Michirieger/cupertino-date-time-picker-card/issues/new/choose).
+- Please include your Home Assistant version, the card version, your browser or app, and the card's YAML.
+
+## Contributing
+
+Contributions are welcome – bug fixes, features and translations.
+
+### Development setup
 
 ```bash
 npm install
@@ -189,15 +302,35 @@ npm install
 npm run build
 ```
 
-`npm run watch` rebuilds on every change. `demo/index.html` shows the card with a
-mocked Home Assistant; serve the project folder with any local web server
-(e.g. `npx serve .`) and open `/demo/`. Append `?lang=de` to try another
-language, `&dark` for the dark theme.
+`npm run watch` rebuilds on every change, `npm run typecheck` checks the types.
+`demo/index.html` shows the card with a mocked Home Assistant: serve the project
+folder with any local web server (e.g. `npx serve .`) and open `/demo/`. Append
+`?lang=de` to try another language, `&dark` for the dark theme.
 
-To release: bump the version in `package.json` (the card reads it at build time),
-build, commit, and publish a GitHub release tagged `v<version>` (e.g. `v2.0.0`). The release
-workflow attaches the built file to it.
+### Translations
+
+Copy `src/translations/en.ts` to `src/translations/<code>.ts`, translate the values,
+and register the file in `src/translations/index.ts`. Keep the `{name}` placeholders as they are.
+
+### Pull requests
+
+1. Fork the repository and create a branch from `main`.
+2. Make your change, run `npm run build`, and commit the updated `dist/` file too – the
+   build workflow checks that it matches the source.
+3. Open a pull request and describe what you changed and why.
+
+### Releases
+
+Bump the version in `package.json` (the card reads it at build time), add the changes to
+[CHANGELOG.md](CHANGELOG.md), build, commit, and publish a GitHub release tagged
+`v<version>` (e.g. `v2.0.0`). The release workflow attaches the built file to it.
+
+## Credits
+
+- Design inspired by [Mushroom](https://github.com/piitaya/lovelace-mushroom) by Paul Bottein and
+  the iOS date and time pickers.
+- Built with [Lit](https://lit.dev/).
 
 ## License
 
-MIT
+[MIT](LICENSE) © Michirieger

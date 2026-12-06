@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an idea for the card.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you are trying to do, and why the card does not cover it yet.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Your idea
+      description: How could the card help? A sketch or a YAML example of the option you imagine is welcome.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other cards or workarounds you have tried.

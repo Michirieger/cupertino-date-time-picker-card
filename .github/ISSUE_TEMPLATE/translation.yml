@@ -1,0 +1,18 @@
+name: Translation
+description: Fix a translation or ask for a new language.
+labels: ["translation"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: "fr"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What should change?
+      description: The current text, where it appears, and the better wording.
+    validations:
+      required: true
