@@ -78,16 +78,19 @@ picks up Mushroom theme variables if your theme sets them.
 [![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Michirieger&repository=cupertino-date-time-picker-card&category=plugin)
 
 Click the button: it opens this card in the Marketplace (Home Assistant 2026.11 and later)
-or in HACS (2026.10 and older) of your own Home Assistant, and offers to add the
-repository if it is not known yet. Then select **Download** and reload your browser.
+or in HACS (2026.10 and older) of your own Home Assistant. Then select **Download** and
+reload your browser.
 
-Or add the repository by hand:
+Or search for it:
 
 1. Open **Settings → Marketplace** (Home Assistant 2026.11 and later) or **HACS** in the sidebar (2026.10 and older).
-2. Open the **⋮** menu in the top right and select **Custom repositories**.
-3. Enter `https://github.com/Michirieger/cupertino-date-time-picker-card`, choose the type **Dashboard**, and select **Add**.
-4. Search for **Cupertino Date & Time Picker**, open it and select **Download**.
-5. Reload your browser (on the Companion app: **Settings → Companion app → Troubleshooting → Reset frontend cache**).
+2. Search for **Cupertino Date & Time Picker**, open it and select **Download**.
+3. Reload your browser (on the Companion app: **Settings → Companion app → Troubleshooting → Reset frontend cache**).
+
+If the search does not find it yet, add it as a custom repository first: open the **⋮** menu
+in the top right, select **Custom repositories**, enter
+`https://github.com/Michirieger/cupertino-date-time-picker-card` with the type
+**Dashboard**, and select **Add**.
 
 The Marketplace and HACS register the dashboard resource for you.
 
@@ -96,7 +99,7 @@ The Marketplace and HACS register the dashboard resource for you.
 1. Download `cupertino-date-time-picker-card.js` from the [latest release](https://github.com/Michirieger/cupertino-date-time-picker-card/releases/latest).
 2. Copy it to the `www` folder in your Home Assistant configuration folder (create the folder if it does not exist).
 3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource** and enter:
-   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.2`
+   - URL: `/local/cupertino-date-time-picker-card.js?v=2.0.3`
    - Resource type: **JavaScript module**
 4. Reload your browser.
 

@@ -28,8 +28,11 @@ export class CtpWheelColumn extends LitElement {
   private _settleTimer?: number;
   private _raf?: number;
   private _touching = false;
+  /** The user is moving this wheel (touch, mouse wheel, drag, keyboard or a tap on an item). */
   private _interacting = false;
   private _lastCenter = -1;
+  /** Corrections after a scroll the card started, so a stubborn snap can not loop. */
+  private _corrections = 0;
   private _itemEls: HTMLElement[] = [];
 
   private get _repeats(): number {
@@ -55,6 +58,7 @@ export class CtpWheelColumn extends LitElement {
       this._itemEls = Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".item"));
     }
     if ((changed.has("value") || changed.has("items") || changed.has("loop")) && !this._interacting) {
+      this._corrections = 0;
       this._scrollToValue(false);
     }
   }
@@ -71,27 +75,40 @@ export class CtpWheelColumn extends LitElement {
       this._paint();
       return;
     }
+    // Scroll snapping uses the transformed position of an item. Clear the cylinder
+    // transforms first, so the browser can not snap to a neighbour of the target.
+    for (const el of this._itemEls) el.style.transform = "";
     vp.scrollTo({ top: target, behavior: smooth ? "smooth" : "instant" });
     this._lastCenter = Math.round(target / this.itemHeight);
     this._paint();
   }
 
   private _onScroll = (): void => {
-    this._interacting = true;
     if (!this._raf) {
       this._raf = requestAnimationFrame(() => {
         this._raf = undefined;
         this._paint();
       });
     }
-    window.clearTimeout(this._settleTimer);
-    this._settleTimer = window.setTimeout(() => this._settle(), 150);
+    this._scheduleSettle();
   };
 
   private _onScrollEnd = (): void => {
     window.clearTimeout(this._settleTimer);
     this._settle();
   };
+
+  /** Mouse wheel, trackpad or a drag on the wheel: real input from the user. */
+  private _onUserInput = (): void => {
+    this._interacting = true;
+    this._scheduleSettle();
+  };
+
+  /** Settle soon, also when the input did not scroll (a click, or a wheel at its end). */
+  private _scheduleSettle(): void {
+    window.clearTimeout(this._settleTimer);
+    this._settleTimer = window.setTimeout(() => this._settle(), 150);
+  }
 
   private _onTouchStart = (): void => {
     this._touching = true;
@@ -100,8 +117,7 @@ export class CtpWheelColumn extends LitElement {
 
   private _onTouchEnd = (): void => {
     this._touching = false;
-    window.clearTimeout(this._settleTimer);
-    this._settleTimer = window.setTimeout(() => this._settle(), 150);
+    this._scheduleSettle();
   };
 
   /** Apply the cylinder transform to the items around the center. */
@@ -143,6 +159,16 @@ export class CtpWheelColumn extends LitElement {
     const vp = this._viewport;
     const n = this.items.length;
     if (!vp || !n) return;
+
+    // Only the user picks values. A scroll the card started (because the entity
+    // changed elsewhere) goes back to `value` instead of adopting where it landed.
+    if (!this._interacting) {
+      const idx = this.items.findIndex((i) => i.value === this.value);
+      const target = (Math.floor(this._repeats / 2) * n + idx) * this.itemHeight;
+      if (idx < 0 || Math.abs(vp.scrollTop - target) < 1) this._corrections = 0;
+      else if (this._corrections++ < 3) this._scrollToValue(false);
+      return;
+    }
     const h = this.itemHeight;
     const idx = Math.round(vp.scrollTop / h);
 
@@ -183,6 +209,7 @@ export class CtpWheelColumn extends LitElement {
     if (delta === undefined) return;
     ev.preventDefault();
     this._interacting = true;
+    this._scheduleSettle();
     vp.scrollBy({ top: delta * this.itemHeight, behavior: "smooth" });
   }
 
@@ -209,6 +236,8 @@ export class CtpWheelColumn extends LitElement {
         @touchstart=${this._onTouchStart}
         @touchend=${this._onTouchEnd}
         @touchcancel=${this._onTouchEnd}
+        @wheel=${this._onUserInput}
+        @pointerdown=${this._onUserInput}
         @keydown=${this._onKeyDown}
       >
         <div style="height:${pad}px"></div>

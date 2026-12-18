@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.0.3
+
+- Fix: when the entity changed outside the card (an automation, a service call, another
+  device), the wheels could land one notch off and the card then saved that wrong value
+  (`apply_mode: auto`) or held it as a draft that hid later changes (`apply_mode: confirm`).
+  The wheels now only pick a value after real input (touch, mouse wheel, drag, keyboard or
+  a tap on an item). After a scroll the card started itself, they go back to the entity's
+  value. ([#1](https://github.com/Michirieger/cupertino-date-time-picker-card/issues/1))
+- README: install by searching the Marketplace or HACS; the custom repository is only a fallback.
+
 ## v2.0.2
 
 - The entity decides which modes are possible: the editor offers `mode` only for
