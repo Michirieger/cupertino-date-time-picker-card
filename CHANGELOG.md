@@ -2,9 +2,28 @@
 
 ## v2.0.4
 
-- Fix: a long press (over 150 ms) on the item that is already centered left the wheel
-  thinking it was still being moved. It then stopped following outside changes, and the
-  next touch could save the old value again. A tap on an item now always settles.
+Values are only saved when you picked them, and what is saved is what the card shows:
+
+- Fix: a long press on the item that is already centered left the wheel thinking it was
+  still being moved, so it stopped following outside changes.
+- Fix: a tap on an item or a turn of the mouse wheel could be lost on a slow device.
+- Fix: a finger resting on a wheel, or a card that was hidden while a wheel was moving,
+  could save a value nobody picked.
+- Fix: wheels stood on the first item after a card was hidden or its view was left.
+- Fix: a wheel could land one item off, because the browser snapped to the tilted labels.
+- Fix: the day could jump when the month changed while the day wheel was moving.
+- Fix: **Done**, or closing the wheels, ignored a wheel that was still moving. **Cancel**
+  did not stop it.
+- Fix: a pick was lost when Home Assistant confirmed an earlier one at that moment, or
+  when you left the view right after it.
+- Fix: picking only the date of a `datetime` entity changed the seconds and could round
+  the minutes of its time.
+- Fix: quick arrow key presses each count; Home and End go to the first and last item.
+- Fix: `hour_format: 24` works without quotes, years below a picked one stay on the wheel,
+  and `minute_step` values that do not divide 60 show the right minute.
+- Changed: when the entity changes elsewhere while a pick is not saved yet, the card shows
+  the new value and drops the pick. Before, the pick hid the change.
+- README: removed the section on upgrading from 1.x.
 
 ## v2.0.3
 

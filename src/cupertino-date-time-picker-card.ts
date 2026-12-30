@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import "./wheel-column";
+import type { CtpWheelColumn } from "./wheel-column";
 import { EDITOR_TAG } from "./editor";
 import type {
   CupertinoDateTimePickerCardConfig,
@@ -27,8 +28,7 @@ import {
   monthNames,
   parseValue,
   resolveColor,
-  sameDate,
-  sameTime,
+  samePart,
   serviceCall,
   shownParts,
   snapToStep,
@@ -62,15 +62,19 @@ export class CupertinoDateTimePickerCard extends LitElement {
   @state() private _config?: CupertinoDateTimePickerCardConfig;
   /** The part whose wheels are open, if any. */
   @state() private _open: Part | null = null;
-  /** Value picked in the wheels that HA has not confirmed yet. */
+  /** What the user picked and HA has not confirmed yet; a part they did not pick is null. */
   @state() private _draft: DateTimeValue | null = null;
   /** The card is too narrow for full month names and wide wheel padding. */
   @state() private _narrow = false;
 
-  private _changed = new Set<Part>();
+  /** The entity's value under the draft. Another one means it changed elsewhere. */
+  private _base: DateTimeValue | null = null;
+  /** Drafts sent to HA whose new state may still arrive, oldest first. */
+  private _sent: DateTimeValue[] = [];
   private _applyTimer?: number;
   private _pendingTimer?: number;
-  private _sent: { value: DateTimeValue; parts: Part[] } | null = null;
+  /** Years on the year wheel. The range only grows, so a picked year hides no other. */
+  private _years: [number, number] | null = null;
   private _memo = new Map<string, WheelItem[]>();
   private _resizeObserver?: ResizeObserver;
 
@@ -102,8 +106,9 @@ export class CupertinoDateTimePickerCard extends LitElement {
       ...config,
     };
     this._open = null;
-    this._draft = null;
-    this._changed.clear();
+    this._years = null;
+    this._clearDraft();
+    for (const wheel of this._wheels) wheel.cancel();
   }
 
   getCardSize(): number {
@@ -126,14 +131,22 @@ export class CupertinoDateTimePickerCard extends LitElement {
       });
       this._resizeObserver.observe(this);
     }
+    document.addEventListener("visibilitychange", this._onVisibilityChange);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._resizeObserver?.disconnect();
-    window.clearTimeout(this._applyTimer);
-    window.clearTimeout(this._pendingTimer);
+    document.removeEventListener("visibilitychange", this._onVisibilityChange);
+    this._flush();
   }
+
+  /** The user leaves the page: do not keep a pick back until they return. */
+  private _onVisibilityChange = (): void => {
+    if (!document.hidden) return;
+    this._commitWheels();
+    this._flush();
+  };
 
   // ---------------------------------------------------------------- derived state
 
@@ -189,16 +202,7 @@ export class CupertinoDateTimePickerCard extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues): void {
-    // Drop the local draft once HA reports the value we sent.
-    if (changed.has("hass") && this._sent) {
-      const current = parseValue(this._stateObj, this.hass);
-      const { value, parts } = this._sent;
-      const confirmed =
-        !!current &&
-        (!parts.includes("date") || sameDate(current.date, value.date)) &&
-        (!parts.includes("time") || sameTime(current.time, value.time));
-      if (confirmed) this._clearDraft();
-    }
+    if (changed.has("hass")) this._syncDraft();
     // Inline mode always has one set of wheels open.
     const parts = this._parts;
     if (this._inline && parts.length && (!this._open || !parts.includes(this._open))) {
@@ -212,11 +216,70 @@ export class CupertinoDateTimePickerCard extends LitElement {
     if (changed.has("_narrow")) this.toggleAttribute("narrow", this._narrow);
   }
 
+  // ---------------------------------------------------------------- draft
+
+  /** The parts the user picked. */
+  private _picked(draft = this._draft): Part[] {
+    return (["date", "time"] as const).filter((part) => !!draft?.[part]);
+  }
+
+  /** The draft was sent and waits for HA to confirm it. */
+  private get _waiting(): boolean {
+    return !!this._draft && this._sent[this._sent.length - 1] === this._draft;
+  }
+
+  /** Back to the entity's value, with no timer left. */
   private _clearDraft(): void {
-    this._sent = null;
     this._draft = null;
-    this._changed.clear();
+    this._base = null;
+    this._sent = [];
+    window.clearTimeout(this._applyTimer);
     window.clearTimeout(this._pendingTimer);
+    this._applyTimer = this._pendingTimer = undefined;
+  }
+
+  /**
+   * Compare the draft with the new state of the entity. The state of a value the card
+   * sent itself confirms it. Any other new state comes from elsewhere and is shown
+   * instead of the draft.
+   */
+  private _syncDraft(): void {
+    if (!this._draft) return;
+    const now = parseValue(this._stateObj, this.hass);
+    const waiting = this._waiting;
+    let draft: DateTimeValue = this._draft;
+    for (const part of this._picked()) {
+      if (samePart(part, now, this._base)) continue;
+      if (this._sent.some((sent) => samePart(part, now, sent))) this._base = { ...this._base!, [part]: now![part] };
+      else draft = { ...draft, [part]: null };
+    }
+    const replaced = draft !== this._draft;
+    const confirmed = waiting && this._picked().every((part) => samePart(part, now, draft));
+    if (confirmed || (replaced && (waiting || !this._picked(draft).length))) this._clearDraft();
+    else if (replaced) this._draft = draft;
+  }
+
+  private get _wheels(): CtpWheelColumn[] {
+    return Array.from(this.renderRoot?.querySelectorAll<CtpWheelColumn>("ctp-wheel-column") ?? []);
+  }
+
+  /** Pick what the wheels show, also when one is still moving. */
+  private _commitWheels(): void {
+    for (const wheel of this._wheels) wheel.commit();
+  }
+
+  /** Auto mode: save once no wheel has moved for a moment. */
+  private _scheduleApply(): void {
+    window.clearTimeout(this._applyTimer);
+    this._applyTimer = window.setTimeout(() => {
+      if (this._wheels.some((wheel) => wheel.moving)) this._scheduleApply();
+      else this._apply();
+    }, AUTO_APPLY_DELAY);
+  }
+
+  /** Auto mode: save a pick now that still waits for the timer. */
+  private _flush(): void {
+    if (this._applyTimer !== undefined) this._apply();
   }
 
   // ---------------------------------------------------------------- actions
@@ -231,10 +294,13 @@ export class CupertinoDateTimePickerCard extends LitElement {
 
   private _togglePart(part: Part): void {
     if (isUnavailable(this._stateObj)) return;
+    const cancel = !this._inline && this._open === part && this._config?.apply_mode === "confirm";
+    // The open wheels go away now. Keep what they show, also from one still moving.
+    if (!cancel && this._open !== null) this._commitWheels();
     if (this._inline) {
       this._open = part;
     } else if (this._open === part) {
-      if (this._config?.apply_mode === "confirm") this._cancel();
+      if (cancel) this._cancel();
       else this._open = null;
     } else {
       this._open = part;
@@ -271,12 +337,13 @@ export class CupertinoDateTimePickerCard extends LitElement {
   }
 
   private _onWheelChange(part: Part, key: string, raw: number | string): void {
-    const base = this._value;
-    if (!base) return;
-    const next: DateTimeValue = { date: base.date && { ...base.date }, time: base.time && { ...base.time } };
+    const shown = this._value;
+    const now = parseValue(this._stateObj, this.hass);
+    if (!shown || !now) return;
+    const next: DateTimeValue = { date: this._draft?.date ?? null, time: this._draft?.time ?? null };
 
-    if (part === "time" && next.time) {
-      const t = next.time;
+    if (part === "time" && shown.time) {
+      const t = (next.time = { ...shown.time });
       const isPm = t.h >= 12;
       if (key === "period") {
         if (raw === "pm" && !isPm) t.h += 12;
@@ -286,60 +353,65 @@ export class CupertinoDateTimePickerCard extends LitElement {
       } else {
         t[key as keyof TimeValue] = Number(raw);
       }
-    } else if (part === "date" && next.date) {
-      const d = next.date;
+    } else if (part === "date" && shown.date) {
+      const d = (next.date = { ...shown.date });
       d[key as keyof DateValue] = Number(raw);
       d.d = Math.min(d.d, daysInMonth(d.y, d.mo));
     }
 
+    // A part that was drafted before keeps the value it was drafted on.
+    this._base = {
+      date: this._draft?.date ? this._base!.date : now.date,
+      time: this._draft?.time ? this._base!.time : now.time,
+    };
     this._draft = next;
-    this._changed.add(part);
-    if (this._config?.apply_mode !== "confirm") {
-      window.clearTimeout(this._applyTimer);
-      this._applyTimer = window.setTimeout(() => this._apply(), AUTO_APPLY_DELAY);
-    }
+    if (this._config?.apply_mode !== "confirm") this._scheduleApply();
   }
 
   private async _apply(): Promise<void> {
     window.clearTimeout(this._applyTimer);
-    const value = this._value;
-    const stateObj = this._stateObj;
-    const parts = [...this._changed];
-    if (!this._draft || !value || !stateObj || !this.hass || !parts.length) return;
+    this._applyTimer = undefined;
+    const draft = this._draft;
+    if (!draft || this._waiting) return;
 
-    const current = parseValue(stateObj, this.hass);
-    const unchanged =
-      !!current &&
-      (!parts.includes("date") || sameDate(current.date, value.date)) &&
-      (!parts.includes("time") || sameTime(current.time, value.time));
-    if (unchanged) {
+    const stateObj = this._stateObj;
+    const now = parseValue(stateObj, this.hass);
+    const parts = this._picked();
+    // Nothing to send, or nowhere to send it.
+    if (!now || !stateObj || !this.hass || parts.every((part) => samePart(part, now, draft))) {
       this._clearDraft();
       return;
     }
 
-    const call = serviceCall(stateObj, value, parts);
-    this._sent = { value, parts };
+    // The part that was not picked goes back as the entity holds it.
+    const call = serviceCall(stateObj, { date: draft.date ?? now.date, time: draft.time ?? now.time }, parts);
+    this._sent = [...this._sent, draft];
     window.clearTimeout(this._pendingTimer);
-    this._pendingTimer = window.setTimeout(() => this._clearDraft(), PENDING_TIMEOUT);
+    this._pendingTimer = window.setTimeout(() => {
+      // HA did not confirm. Show what the entity holds, unless there is a newer pick.
+      if (this._waiting) this._clearDraft();
+      else this._sent = [];
+    }, PENDING_TIMEOUT);
 
     try {
       await this.hass.callService(call.domain, call.service, call.data);
       this._haptic("success");
     } catch (err) {
-      this._clearDraft();
+      if (this._draft === draft) this._clearDraft();
+      else this._sent = this._sent.filter((sent) => sent !== draft);
       this._fire("hass-notification", { message: String((err as Error)?.message ?? err) });
     }
   }
 
   private _confirm(): void {
+    this._commitWheels();
     this._apply();
     if (!this._inline) this._open = null;
   }
 
   private _cancel(): void {
-    window.clearTimeout(this._applyTimer);
-    this._draft = null;
-    this._changed.clear();
+    this._clearDraft();
+    for (const wheel of this._wheels) wheel.cancel();
     if (!this._inline) this._open = null;
   }
 
@@ -420,8 +492,8 @@ export class CupertinoDateTimePickerCard extends LitElement {
   private _dateWheels(d: DateValue) {
     const lang = this.hass?.locale?.language ?? this.hass?.language ?? "";
     const thisYear = new Date().getFullYear();
-    const fromYear = Math.min(thisYear - YEAR_SPAN, d.y);
-    const toYear = Math.max(thisYear + YEAR_SPAN, d.y);
+    const [first, last] = this._years ?? [thisYear - YEAR_SPAN, thisYear + YEAR_SPAN];
+    const [fromYear, toYear] = (this._years = [Math.min(first, d.y), Math.max(last, d.y)]);
     const dim = daysInMonth(d.y, d.mo);
     const monthStyle = this._narrow ? "short" : "long";
 
@@ -476,7 +548,7 @@ export class CupertinoDateTimePickerCard extends LitElement {
         : formatTime(v as TimeValue, this._twelveHour, !!this._config?.show_seconds, this.hass)
       : "– –";
     const open = this._open === part;
-    const draft = this._changed.has(part) && !!this._draft;
+    const draft = !!this._draft?.[part];
     return html`<button
       class="pill ${open ? "active" : ""} ${draft ? "draft" : ""}"
       ?disabled=${isUnavailable(this._stateObj)}

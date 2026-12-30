@@ -191,22 +191,23 @@ export function serviceCall(
   }
 }
 
-export function sameDate(a: DateValue | null, b: DateValue | null): boolean {
-  return !!a && !!b && a.y === b.y && a.mo === b.mo && a.d === b.d;
-}
-
-export function sameTime(a: TimeValue | null, b: TimeValue | null, withSeconds = true): boolean {
-  return !!a && !!b && a.h === b.h && a.m === b.m && (!withSeconds || a.s === b.s);
+/** Whether two values hold the same date or the same time. */
+export function samePart(part: Part, a: DateTimeValue | null, b: DateTimeValue | null): boolean {
+  if (part === "date") {
+    const [x, y] = [a?.date, b?.date];
+    return !!x && !!y && x.y === y.y && x.mo === y.mo && x.d === y.d;
+  }
+  const [x, y] = [a?.time, b?.time];
+  return !!x && !!y && x.h === y.h && x.m === y.m && x.s === y.s;
 }
 
 export function daysInMonth(y: number, mo: number): number {
   return new Date(y, mo, 0).getDate();
 }
 
-/** Snap a minute/second value to the configured step. */
+/** Snap a minute/second value to the configured step; at the end, to the last one below `max`. */
 export function snapToStep(value: number, step: number, max: number): number {
-  const snapped = Math.round(value / step) * step;
-  return snapped >= max ? max - step : snapped;
+  return Math.min(Math.round(value / step), Math.ceil(max / step) - 1) * step;
 }
 
 // ------------------------------------------------------------------ locale & formatting
@@ -224,8 +225,9 @@ export function language(hass?: HomeAssistant): string {
 
 /** Decide 12h vs 24h display, following the user's HA profile setting. */
 export function use12Hour(format: HourFormat | undefined, hass?: HomeAssistant): boolean {
-  if (format === "12") return true;
-  if (format === "24") return false;
+  // Without quotes, YAML makes a number of it.
+  if (String(format) === "12") return true;
+  if (String(format) === "24") return false;
   const pref = hass?.locale?.time_format;
   if (pref === "12") return true;
   if (pref === "24") return false;

@@ -26,7 +26,6 @@ A Home Assistant dashboard card for setting a **date, a time, or both**, with
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
-- [Upgrading from 1.x](#upgrading-from-1x)
 - [Usage](#usage)
 - [Options](#options)
 - [Translations](#translations)
@@ -107,18 +106,6 @@ When you update by hand, replace the file and bump the `?v=` number in the resou
 so browsers load the new version instead of a cached one.
 <!-- ha-marketplace:exclude-end -->
 
-## Upgrading from 1.x
-
-Version 2.0.0 renamed the repository, the file and the card type from
-`cupertino-time-picker-card` to `cupertino-date-time-picker-card`.
-
-- **Marketplace / HACS:** just update. The resource is swapped for you.
-- **Manual install:** replace the old file and resource with `cupertino-date-time-picker-card.js`.
-- **Dashboards:** nothing to do. `type: custom:cupertino-time-picker-card` keeps
-  working; new cards use `type: custom:cupertino-date-time-picker-card`.
-
-See the [changelog](CHANGELOG.md) for everything that changed.
-
 ## Usage
 
 ### Visual editor
@@ -186,6 +173,9 @@ hour_format: "12"
 With `apply_mode: auto`, the value is saved about a second after the wheels stop,
 so you can turn several wheels first. With `apply_mode: confirm`, nothing is saved
 until you select **Done**.
+
+If the entity changes elsewhere (an automation, another device) while a pick is not
+saved yet, the card shows the new value and drops the pick.
 
 ## Options
 
@@ -314,6 +304,9 @@ npm run build
 `demo/index.html` shows the card with a mocked Home Assistant: serve the project
 folder with any local web server (e.g. `npx serve .`) and open `/demo/`. Append
 `?lang=de` to try another language, `&dark` for the dark theme.
+
+`npm test` checks the built card in a real browser. It needs Playwright:
+`npm install --no-save playwright && npx playwright install chromium`.
 
 ### Translations
 
