@@ -30,6 +30,8 @@ export class CtpWheelColumn extends LitElement {
   private _touching = false;
   /** The user is moving this wheel (touch, mouse wheel, drag, keyboard or a tap on an item). */
   private _interacting = false;
+  /** Index of the item a tap or key press is scrolling to. */
+  private _target?: number;
   private _lastCenter = -1;
   /** Corrections after a scroll the card started, so a stubborn snap can not loop. */
   private _corrections = 0;
@@ -75,12 +77,18 @@ export class CtpWheelColumn extends LitElement {
       this._paint();
       return;
     }
-    // Scroll snapping uses the transformed position of an item. Clear the cylinder
-    // transforms first, so the browser can not snap to a neighbour of the target.
-    for (const el of this._itemEls) el.style.transform = "";
+    this._clearTransforms();
     vp.scrollTo({ top: target, behavior: smooth ? "smooth" : "instant" });
     this._lastCenter = Math.round(target / this.itemHeight);
     this._paint();
+  }
+
+  /**
+   * Scroll snapping uses the transformed position of an item. Clear the cylinder
+   * transforms before a jump, so the browser can not snap next to the target.
+   */
+  private _clearTransforms(): void {
+    for (const el of this._itemEls) el.style.transform = "";
   }
 
   private _onScroll = (): void => {
@@ -101,6 +109,7 @@ export class CtpWheelColumn extends LitElement {
   /** Mouse wheel, trackpad or a drag on the wheel: real input from the user. */
   private _onUserInput = (): void => {
     this._interacting = true;
+    this._target = undefined;
     this._scheduleSettle();
   };
 
@@ -113,6 +122,7 @@ export class CtpWheelColumn extends LitElement {
   private _onTouchStart = (): void => {
     this._touching = true;
     this._interacting = true;
+    this._target = undefined;
   };
 
   private _onTouchEnd = (): void => {
@@ -170,7 +180,15 @@ export class CtpWheelColumn extends LitElement {
       return;
     }
     const h = this.itemHeight;
-    const idx = Math.round(vp.scrollTop / h);
+    // A tap or key press picks exactly its item, also when a busy browser has not
+    // scrolled there yet.
+    if (this._target !== undefined && Math.abs(vp.scrollTop - this._target * h) > 1) {
+      this._clearTransforms();
+      vp.scrollTo({ top: this._target * h, behavior: "instant" });
+      this._paint();
+    }
+    const idx = this._target ?? Math.round(vp.scrollTop / h);
+    this._target = undefined;
 
     // Make sure we really rest on an item (snapping can be interrupted).
     if (Math.abs(vp.scrollTop - idx * h) > 1) {
@@ -196,12 +214,18 @@ export class CtpWheelColumn extends LitElement {
   }
 
   private _onItemClick(index: number): void {
+    this._goTo(index);
+  }
+
+  /** Scroll to an item the user asked for with a tap or a key. */
+  private _goTo(index: number): void {
     const vp = this._viewport;
     if (!vp) return;
     this._interacting = true;
+    this._target = Math.max(0, Math.min(this._itemEls.length - 1, index));
     // Settle also when nothing scrolls (a tap on the item that is already centered).
     this._scheduleSettle();
-    vp.scrollTo({ top: index * this.itemHeight, behavior: "smooth" });
+    vp.scrollTo({ top: this._target * this.itemHeight, behavior: "smooth" });
   }
 
   private _onKeyDown(ev: KeyboardEvent): void {
@@ -210,9 +234,7 @@ export class CtpWheelColumn extends LitElement {
     const delta = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 } as Record<string, number>)[ev.key];
     if (delta === undefined) return;
     ev.preventDefault();
-    this._interacting = true;
-    this._scheduleSettle();
-    vp.scrollBy({ top: delta * this.itemHeight, behavior: "smooth" });
+    this._goTo((this._target ?? Math.round(vp.scrollTop / this.itemHeight)) + delta);
   }
 
   protected render() {
