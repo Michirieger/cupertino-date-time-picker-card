@@ -199,6 +199,8 @@ export class CtpWheelColumn extends LitElement {
     const vp = this._viewport;
     if (!vp) return;
     this._interacting = true;
+    // Settle also when nothing scrolls (a tap on the item that is already centered).
+    this._scheduleSettle();
     vp.scrollTo({ top: index * this.itemHeight, behavior: "smooth" });
   }
 

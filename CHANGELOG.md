@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.4
+
+- Fix: a long press (over 150 ms) on the item that is already centered left the wheel
+  thinking it was still being moved. It then stopped following outside changes, and the
+  next touch could save the old value again. A tap on an item now always settles.
+
 ## v2.0.3
 
 - Fix: when the entity changed outside the card (an automation, a service call, another
