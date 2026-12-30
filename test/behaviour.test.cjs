@@ -480,8 +480,9 @@ test("a failed call goes back to the entity", async (h) => {
 
 test("the day under the finger stays when the month gets shorter", async (h) => {
   await h.mount({ entity: WASTE }); // en-GB: day, month, year
+  await h.touch("touchStart", [await h.center(0)]); // the finger is on the day while the month settles
+  await h.wait(50);
   await h.flick(1, -1);
-  await h.touch("touchStart", [await h.center(0)]);
   await h.wait(500);
   assert.deepEqual(await h.shown(), [18, 11, 2026]);
   await h.touch("touchEnd", []);
