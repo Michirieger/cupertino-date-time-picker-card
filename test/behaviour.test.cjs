@@ -554,6 +554,76 @@ test("hour_format works without quotes in YAML", async (h) => {
   assert.equal((await h.shown()).length, 3);
 });
 
+// ---------------------------------------------------------------- dragging with the mouse
+
+/** Drag wheel `i` by `dy` pixels; hold still at the end, so there is no momentum. */
+async function drag(h, i, dy, { release = true, hold = 200 } = {}) {
+  const [x, y] = await h.center(i);
+  await h.page.mouse.move(x, y);
+  await h.page.mouse.down();
+  await h.page.mouse.move(x, y + dy, { steps: 8 });
+  await h.wait(hold);
+  if (release) await h.page.mouse.up();
+}
+
+test("dragging with the mouse turns the wheel", async (h) => {
+  await h.mount({ entity: ALARM });
+  await drag(h, 0, -70);
+  await h.wait(1900);
+  assert.deepEqual(await h.shown(), [8, 45]);
+  assert.deepEqual(await h.sent(), ["08:45:00"]);
+  await h.idle();
+});
+
+test("a drag may leave the wheel, and a throw keeps turning", async (h) => {
+  await h.mount({ entity: ALARM });
+  await drag(h, 1, 272, { hold: 0 }); // 8 items down, released below the card
+  await h.wait(2200);
+  const [hour, minute] = await h.shown();
+  assert.equal(hour, 6);
+  assert.ok(minute < 37, `the throw should pass 37, got ${minute}`);
+  assert.deepEqual(await h.sent(), [`06:${String(minute).padStart(2, "0")}:00`]);
+  await h.idle();
+});
+
+test("nothing is picked or saved while the mouse holds the wheel", async (h) => {
+  await h.mount({ entity: ALARM });
+  await drag(h, 0, -70, { release: false, hold: 1300 });
+  assert.deepEqual(await h.sent(), []);
+  await h.outside("20:10:00");
+  await h.page.mouse.up();
+  await h.wait(1900);
+  assert.deepEqual(await h.sent(), ["08:10:00"]);
+  await h.idle();
+});
+
+test("a drag back to the start picks nothing", async (h) => {
+  await h.mount({ entity: ALARM });
+  await drag(h, 0, -70, { release: false });
+  await h.outside("20:10:00");
+  const [x, y] = await h.center(0);
+  await h.page.mouse.move(x, y, { steps: 5 });
+  await h.wait(200);
+  await h.page.mouse.up();
+  await h.wait(1500);
+  assert.deepEqual(await h.sent(), []);
+  assert.deepEqual(await h.shown(), [20, 10]);
+  await h.idle();
+});
+
+test("a card taken out during a drag forgets the drag", async (h) => {
+  await h.mount({ entity: ALARM });
+  await drag(h, 0, -70, { release: false });
+  await h.page.evaluate(() => { T.card.remove(); document.getElementById("box").append(T.card); });
+  const [x, y] = await h.center(0);
+  await h.page.mouse.move(x, y + 60, { steps: 4 });
+  await h.page.mouse.up();
+  await h.wait(1500);
+  assert.deepEqual(await h.shown(), [6, 45]);
+  assert.deepEqual(await h.sent(), []);
+  await h.idle();
+});
+
 // ---------------------------------------------------------------- found while reviewing the fixes
 
 /** Tell the page that its tab went to the background, or came back. */

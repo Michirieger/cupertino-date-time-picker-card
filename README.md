@@ -42,7 +42,7 @@ A Home Assistant dashboard card for setting a **date, a time, or both**, with
 
 - Mushroom layout: round colored icon, bold name, optional secondary line
 - iOS compact date and time "pills" – tap one to expand its wheels
-- Real 3D drum wheels with snapping, endless scrolling and momentum (touch, mouse wheel, trackpad, keyboard)
+- Real 3D drum wheels with snapping, endless scrolling and momentum (touch, mouse drag, mouse wheel, trackpad, keyboard)
 - Date wheels in the order of your language (day–month–year, month–day–year, year–month–day)
 - 24-hour or 12-hour (AM/PM) format, picked automatically from the HA user profile
 - Minute interval (e.g. 5 or 15 minutes), optional seconds

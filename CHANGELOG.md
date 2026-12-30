@@ -21,6 +21,7 @@ Values are only saved when you picked them, and what is saved is what the card s
 - Fix: quick arrow key presses each count; Home and End go to the first and last item.
 - Fix: `hour_format: 24` works without quotes, years below a picked one stay on the wheel,
   and `minute_step` values that do not divide 60 show the right minute.
+- New: turn the wheels by dragging them with the mouse, with momentum.
 - Changed: when the entity changes elsewhere while a pick is not saved yet, the card shows
   the new value and drops the pick. Before, the pick hid the change.
 - README: removed the section on upgrading from 1.x.

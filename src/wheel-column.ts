@@ -6,6 +6,10 @@ import type { WheelItem } from "./types";
 const LOOP_REPEATS = 9;
 /** Rotation per item distance from the center, in degrees (cylinder effect). */
 const DEG_PER_ITEM = 21;
+/** The mouse has to move this far before a press becomes a drag, in pixels. */
+const DRAG_THRESHOLD = 4;
+/** How long a thrown wheel keeps the speed of the mouse, in milliseconds. */
+const THROW_TIME = 200;
 
 /**
  * A single iOS-style picker wheel.
@@ -31,6 +35,10 @@ export class CtpWheelColumn extends LitElement {
   private _raf?: number;
   /** A finger is on this wheel. */
   private _touching = false;
+  /** The mouse button is down on this wheel; browsers only scroll by dragging for touch. */
+  private _drag?: { y: number; top: number; moved: boolean; track: Array<{ y: number; t: number }> };
+  /** The click that follows a drag is not a tap on an item. */
+  private _dragged = false;
   /** The user is moving this wheel (touch, mouse wheel, drag, keyboard or a tap on an item). */
   private _interacting = false;
   /** Value and scroll position when the interaction began. */
@@ -163,6 +171,7 @@ export class CtpWheelColumn extends LitElement {
     const offset = (move(idx) - idx) * h;
     if (this._target !== undefined) this._target = move(this._target);
     this._startTop += offset;
+    if (this._drag) this._drag.top += offset;
     this._jumpTo(this._oldTop + offset);
   }
 
@@ -191,13 +200,75 @@ export class CtpWheelColumn extends LitElement {
     this._settle();
   };
 
-  /** Mouse wheel, trackpad or a drag on the wheel: real input from the user. */
+  /** Mouse wheel, trackpad or a press on the wheel: real input from the user. */
   private _onUserInput = (): void => {
     this._beginInteraction();
+    if (!this._drag) this._snap(true);
     this._target = undefined;
     this._waited = false;
     this._scheduleSettle();
   };
+
+  private _onPointerDown = (ev: PointerEvent): void => {
+    this._onUserInput();
+    this._dragged = false;
+    const vp = this._viewport;
+    if (ev.pointerType !== "mouse" || ev.button !== 0 || !vp) return;
+    this._endDrag();
+    this._drag = { y: ev.clientY, top: vp.scrollTop, moved: false, track: [{ y: ev.clientY, t: ev.timeStamp }] };
+    // On the window, so the drag goes on when the mouse leaves the wheel.
+    window.addEventListener("pointermove", this._onDragMove);
+    window.addEventListener("pointerup", this._onDragEnd);
+    window.addEventListener("pointercancel", this._onDragEnd);
+  };
+
+  private _onDragMove = (ev: PointerEvent): void => {
+    const drag = this._drag;
+    const vp = this._viewport;
+    if (!drag || !vp || ev.pointerType !== "mouse") return;
+    // The button was released where the page could not see it.
+    if (!(ev.buttons & 1)) return this._onDragEnd(ev);
+    if (!drag.moved) {
+      if (Math.abs(ev.clientY - drag.y) < DRAG_THRESHOLD) return;
+      drag.moved = this._dragged = true;
+      this._snap(false);
+      vp.classList.add("dragging");
+    }
+    drag.track = [...drag.track.filter((p) => ev.timeStamp - p.t < 100), { y: ev.clientY, t: ev.timeStamp }];
+    vp.scrollTop = drag.top - (ev.clientY - drag.y);
+  };
+
+  private _onDragEnd = (ev: PointerEvent): void => {
+    const drag = this._drag;
+    const vp = this._viewport;
+    if (!drag || ev.pointerType !== "mouse") return;
+    this._endDrag();
+    if (!drag.moved || !vp) {
+      this._scheduleSettle();
+      return;
+    }
+    const first = drag.track.find((p) => ev.timeStamp - p.t < 100);
+    const speed = first ? (first.y - ev.clientY) / Math.max(16, ev.timeStamp - first.t) : 0;
+    this._goTo(Math.round((vp.scrollTop + speed * THROW_TIME) / this.itemHeight));
+  };
+
+  private _endDrag(): void {
+    this._drag = undefined;
+    this._viewport?.classList.remove("dragging");
+    window.removeEventListener("pointermove", this._onDragMove);
+    window.removeEventListener("pointerup", this._onDragEnd);
+    window.removeEventListener("pointercancel", this._onDragEnd);
+  }
+
+  /** Snapping would hold the wheel on whole items during a drag. */
+  private _snap(on: boolean): void {
+    if (this._viewport) this._viewport.style.scrollSnapType = on ? "" : "none";
+  }
+
+  private _onItemClick(index: number): void {
+    if (this._dragged) this._dragged = false;
+    else this._goTo(index);
+  }
 
   private _onTouchStart = (): void => {
     this._touching = true;
@@ -223,7 +294,10 @@ export class CtpWheelColumn extends LitElement {
   /** Back to idle: no timer and no trace of the interaction is left. */
   private _endInteraction(): void {
     this._clearSettle();
+    this._endDrag();
+    this._snap(true);
     this._interacting = false;
+    this._dragged = false;
     this._target = undefined;
     this._waited = false;
     this._corrections = 0;
@@ -284,7 +358,7 @@ export class CtpWheelColumn extends LitElement {
 
   private _settle(): void {
     this._clearSettle();
-    if (this._touching) return;
+    if (this._touching || this._drag) return;
     const vp = this._viewport;
     if (!vp || !this.items.length) return;
     // Hidden: there is no scroll position to read. Picking nothing is the safe choice.
@@ -395,12 +469,12 @@ export class CtpWheelColumn extends LitElement {
         @touchend=${this._onTouchEnd}
         @touchcancel=${this._onTouchEnd}
         @wheel=${this._onUserInput}
-        @pointerdown=${this._onUserInput}
+        @pointerdown=${this._onPointerDown}
         @keydown=${this._onKeyDown}
       >
         <div style="height:${pad}px"></div>
         ${rendered.map(
-          (item, i) => html`<div class="item" @click=${() => this._goTo(i)}><div class="label">${item.label}</div></div>`
+          (item, i) => html`<div class="item" @click=${() => this._onItemClick(i)}><div class="label">${item.label}</div></div>`
         )}
         <div style="height:${pad}px"></div>
       </div>
@@ -428,6 +502,9 @@ export class CtpWheelColumn extends LitElement {
       mask-image: linear-gradient(to bottom, transparent 0%, #000 34%, #000 66%, transparent 100%);
       touch-action: pan-y;
       cursor: grab;
+    }
+    .viewport.dragging {
+      cursor: grabbing;
     }
     .viewport::-webkit-scrollbar {
       display: none;
