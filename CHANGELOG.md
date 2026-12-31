@@ -13,14 +13,16 @@ Values are only saved when you picked them, and what is saved is what the card s
 - Fix: a wheel could land one item off, because the browser snapped to the tilted labels.
 - Fix: the day could jump when the month changed while the day wheel was moving.
 - Fix: **Done**, or closing the wheels, ignored a wheel that was still moving. **Cancel**
-  did not stop it.
+  did not stop it. **Done** can now be pressed while the first wheel still moves.
 - Fix: a pick was lost when Home Assistant confirmed an earlier one at that moment, or
-  when you left the view right after it.
+  when you left the view right after it or while the wheel was still moving.
 - Fix: picking only the date of a `datetime` entity changed the seconds and could round
   the minutes of its time.
 - Fix: quick arrow key presses each count; Home and End go to the first and last item.
 - Fix: `hour_format: 24` works without quotes, years below a picked one stay on the wheel,
   and `minute_step` values that do not divide 60 show the right minute.
+- Fix: a wheel checks again that it stands on the value of the entity, in case the browser
+  ignored the first attempt right after a touch.
 - New: turn the wheels by dragging them with the mouse, with momentum.
 - Changed: when the entity changes elsewhere while a pick is not saved yet, the card shows
   the new value and drops the pick. Before, the pick hid the change.

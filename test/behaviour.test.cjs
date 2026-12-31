@@ -554,6 +554,121 @@ test("hour_format works without quotes in YAML", async (h) => {
   assert.equal((await h.shown()).length, 3);
 });
 
+// ---------------------------------------------------------------- found on a real Home Assistant
+
+for (const apply_mode of ["auto", "confirm"]) {
+  test(`leaving the view while a wheel still moves keeps the pick (${apply_mode})`, async (h) => {
+    await h.mount({ entity: ALARM, apply_mode });
+    // Animated, so the wheel really is still moving when the view goes.
+    const shown = await h.page.evaluate(async () => {
+      const vp = T.vp(0);
+      vp.dispatchEvent(new WheelEvent("wheel", { deltaY: 500, bubbles: true, composed: true }));
+      vp.scrollTo({ top: vp.scrollTop + 34 * 15, behavior: "smooth" });
+      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => vp.addEventListener("scroll", r, { once: true }));
+      const [hour] = T.shown();
+      if (!T.wheels()[0].moving || hour === 6) throw new Error("the wheel should be moving");
+      T.card.remove();
+      return hour;
+    });
+    const time = `${String(shown).padStart(2, "0")}:45`;
+    await h.wait(300);
+    assert.deepEqual(await h.sent(), apply_mode === "auto" ? [`${time}:00`] : []);
+    await h.page.evaluate(() => document.getElementById("box").append(T.card));
+    await h.wait(300);
+    assert.deepEqual(await h.shown(), [shown, 45]);
+    assert.deepEqual(await h.pills(), [time]);
+    if (apply_mode === "confirm") assert.equal(await h.done(), true);
+    await h.idle();
+  });
+}
+
+test("leaving the view right after a tap on an item saves that item", async (h) => {
+  await h.mount({ entity: ALARM });
+  const [x, y] = await h.center(0, 1);
+  await h.page.mouse.click(x, y);
+  await h.page.evaluate(() => T.card.remove());
+  await h.wait(300);
+  assert.deepEqual(await h.sent(), ["07:45:00"]);
+});
+
+test("a card hidden while a wheel moves keeps the pick", async (h) => {
+  await h.mount({ entity: ALARM });
+  await h.flick(0, 2);
+  await h.wait(50);
+  await h.page.evaluate(() => { document.getElementById("box").style.display = "none"; });
+  await h.wait(1300);
+  assert.deepEqual(await h.sent(), ["08:45:00"]);
+  await h.page.evaluate(() => { document.getElementById("box").style.display = ""; });
+  await h.wait(300);
+  assert.deepEqual(await h.shown(), [8, 45]);
+  await h.idle();
+});
+
+test("leaving the view with a finger still on the wheel picks nothing", async (h) => {
+  await h.mount({ entity: ALARM });
+  await h.touch("touchStart", [await h.center(0)]);
+  await h.page.evaluate(() => { T.vp(0).scrollTop += 68; });
+  await h.wait(50);
+  await h.page.evaluate(() => T.card.remove());
+  await h.touch("touchEnd", []);
+  await h.wait(1200);
+  assert.deepEqual(await h.sent(), []);
+});
+
+test("a wheel follows the entity also when the browser ignores jumps for a moment", async (h) => {
+  await h.mount({ entity: ALARM });
+  await h.touch("touchStart", [await h.center(0)]);
+  await h.outside("18:45:00");
+  await h.wait(200);
+  await h.page.evaluate(() => {
+    const vp = T.vp(0);
+    vp.addEventListener("touchend", () => { vp.scrollTo = () => {}; setTimeout(() => delete vp.scrollTo, 250); });
+  });
+  await h.touch("touchEnd", []);
+  await h.wait(1200);
+  assert.deepEqual(await h.shown(), [18, 45]);
+  assert.deepEqual(await h.sent(), []);
+  await h.idle();
+});
+
+test("Done can be pressed while the first wheel still moves", async (h) => {
+  await h.mount({ entity: ALARM, apply_mode: "confirm" });
+  assert.equal(await h.done(), false);
+  // A long animated scroll stands in for the momentum of a phone.
+  const r = await h.page.evaluate(async () => {
+    const vp = T.vp(0);
+    vp.dispatchEvent(new WheelEvent("wheel", { deltaY: 500, bubbles: true, composed: true }));
+    vp.scrollTo({ top: vp.scrollTop + 34 * 15, behavior: "smooth" });
+    await new Promise((r) => setTimeout(r, 200));
+    const r = { moving: T.wheels()[0].moving, done: T.done(), draft: !!T.card._draft, shown: T.shown() };
+    T.button(1).click();
+    return r;
+  });
+  assert.deepEqual([r.moving, r.draft, r.done], [true, false, true]);
+  await h.wait(900);
+  assert.deepEqual(await h.sent(), [`${String(r.shown[0]).padStart(2, "0")}:45:00`]);
+  assert.deepEqual(await h.shown(), r.shown);
+  assert.equal(await h.done(), false);
+  await h.idle();
+});
+
+test("Done is off again when a wheel comes back to its start", async (h) => {
+  await h.mount({ entity: ALARM, apply_mode: "confirm" });
+  await h.touch("touchStart", [await h.center(0)]);
+  await h.page.evaluate(() => { T.vp(0).scrollTop += 34; });
+  await h.wait(100);
+  assert.equal(await h.done(), true);
+  await h.page.evaluate(() => { T.vp(0).scrollTop -= 34; });
+  await h.wait(100);
+  assert.equal(await h.done(), false);
+  await h.touch("touchEnd", []);
+  await h.wait(700);
+  assert.equal(await h.done(), false);
+  assert.deepEqual(await h.sent(), []);
+  await h.idle();
+});
+
 // ---------------------------------------------------------------- dragging with the mouse
 
 /** Drag wheel `i` by `dy` pixels; hold still at the end, so there is no momentum. */

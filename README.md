@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/Michirieger/cupertino-date-time-picker-card/main/docs/logo.png" alt="Logo: a wheel picker set to 09:30" width="120">
+
 # Cupertino Date & Time Picker
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)

@@ -138,6 +138,8 @@ export class CupertinoDateTimePickerCard extends LitElement {
     super.disconnectedCallback();
     this._resizeObserver?.disconnect();
     document.removeEventListener("visibilitychange", this._onVisibilityChange);
+    // Home Assistant takes the view out at once, also when a wheel still moves.
+    this._commitWheels();
     this._flush();
   }
 
@@ -334,6 +336,11 @@ export class CupertinoDateTimePickerCard extends LitElement {
     } catch (err) {
       this._fire("hass-notification", { message: String((err as Error)?.message ?? err) });
     }
+  }
+
+  private _onWheelTick(): void {
+    this._haptic("selection");
+    this.requestUpdate(); // "Done" is on as soon as a wheel shows something new
   }
 
   private _onWheelChange(part: Part, key: string, raw: number | string): void {
@@ -619,7 +626,8 @@ export class CupertinoDateTimePickerCard extends LitElement {
                       class="wheels ${open}"
                       role="group"
                       aria-label=${localize(this.hass, open)}
-                      @wheel-tick=${() => this._haptic("selection")}
+                      @wheel-tick=${this._onWheelTick}
+                      @wheel-rest=${() => this.requestUpdate()}
                     >
                       <div class="band"></div>
                       ${open === "date" && value.date ? this._dateWheels(value.date) : nothing}
@@ -628,7 +636,7 @@ export class CupertinoDateTimePickerCard extends LitElement {
                     ${confirm
                       ? html`<div class="actions">
                           <button class="text-button" @click=${this._cancel}>${localize(this.hass, "cancel")}</button>
-                          <button class="text-button strong" ?disabled=${!this._draft} @click=${this._confirm}>
+                          <button class="text-button strong" ?disabled=${!this._draft && !this._wheels.some((wheel) => wheel.turned)} @click=${this._confirm}>
                             ${localize(this.hass, "done")}
                           </button>
                         </div>`

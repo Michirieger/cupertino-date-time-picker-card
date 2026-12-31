@@ -18,7 +18,8 @@ const THROW_TIME = 200;
  * trackpads all feel native) and adds a 3D cylinder transform on top.
  *
  * Fires `wheel-change` ({ value }) once scrolling has settled on a new item and
- * `wheel-tick` every time a new item passes the selection band.
+ * `wheel-tick` every time a new item passes the selection band. `wheel-rest` tells
+ * that the user no longer moves the wheel, whether an item was picked or not.
  */
 export class CtpWheelColumn extends LitElement {
   @property({ attribute: false }) items: WheelItem[] = [];
@@ -44,6 +45,8 @@ export class CtpWheelColumn extends LitElement {
   /** Value and scroll position when the interaction began. */
   private _startValue?: number | string;
   private _startTop = 0;
+  /** Last scroll position while shown. The browser forgets it once the wheel is hidden. */
+  private _top = 0;
   /** An input that has not scrolled yet got a second chance to. */
   private _waited = false;
   /** Index of the item a tap or key press is scrolling to. */
@@ -73,12 +76,21 @@ export class CtpWheelColumn extends LitElement {
     return this._interacting;
   }
 
-  /** Pick the item in the band now, without waiting for the wheel to stop. */
+  /** The user is moving this wheel, and it shows another item than before. */
+  get turned(): boolean {
+    return this._interacting && Math.abs(this._top - this._startTop) >= this.itemHeight / 2;
+  }
+
+  /**
+   * Pick the item in the band now, without waiting for the wheel to stop. Works for a
+   * wheel that was just hidden or taken out of the page too, unless it is still held.
+   */
   commit(): void {
     const vp = this._viewport;
     if (!this._interacting || !vp) return;
-    if (!vp.offsetHeight) this._endInteraction(); // hidden, see _settle()
-    else this._pick(this._target ?? Math.round(vp.scrollTop / this.itemHeight));
+    const hidden = !vp.offsetHeight;
+    if (hidden && (this._touching || this._drag)) this._endInteraction();
+    else this._pick(this._target ?? Math.round((hidden ? this._top : vp.scrollTop) / this.itemHeight));
   }
 
   /** Stop the wheel and go back to `value`, without picking anything. */
@@ -94,7 +106,7 @@ export class CtpWheelColumn extends LitElement {
     if (this.hasUpdated) this._scrollToValue();
     if (typeof ResizeObserver !== "undefined") {
       this._resizeObserver ??= new ResizeObserver(() => {
-        if (!this.offsetHeight) this._endInteraction();
+        if (!this.offsetHeight) this.commit();
         else if (!this._interacting) this._scrollToValue();
       });
       this._resizeObserver.observe(this);
@@ -148,7 +160,10 @@ export class CtpWheelColumn extends LitElement {
     if (Math.abs(vp.scrollTop - top) >= 1) {
       vp.scrollTo({ top, behavior: "instant" });
       this._lastCenter = Math.round(top / this.itemHeight);
+      // Look again shortly: a browser may ignore a jump right after a touch.
+      if (!this._interacting && this.isConnected) this._scheduleSettle();
     }
+    this._top = top;
     this._paint();
   }
 
@@ -176,6 +191,8 @@ export class CtpWheelColumn extends LitElement {
   }
 
   private _onScroll = (): void => {
+    const vp = this._viewport;
+    if (vp?.offsetHeight) this._top = vp.scrollTop;
     if (!this._raf) {
       this._raf = requestAnimationFrame(() => {
         this._raf = undefined;
@@ -288,7 +305,7 @@ export class CtpWheelColumn extends LitElement {
     this._interacting = true;
     this._corrections = 0;
     this._startValue = this.value;
-    this._startTop = this._viewport?.scrollTop ?? 0;
+    this._startTop = this._top = this._viewport?.scrollTop ?? 0;
   }
 
   /** Back to idle: no timer and no trace of the interaction is left. */
@@ -296,11 +313,13 @@ export class CtpWheelColumn extends LitElement {
     this._clearSettle();
     this._endDrag();
     this._snap(true);
+    const moved = this._interacting;
     this._interacting = false;
     this._dragged = false;
     this._target = undefined;
     this._waited = false;
     this._corrections = 0;
+    if (moved) this.dispatchEvent(new CustomEvent("wheel-rest", { bubbles: true, composed: true }));
   }
 
   private _clearSettle(): void {
@@ -361,9 +380,9 @@ export class CtpWheelColumn extends LitElement {
     if (this._touching || this._drag) return;
     const vp = this._viewport;
     if (!vp || !this.items.length) return;
-    // Hidden: there is no scroll position to read. Picking nothing is the safe choice.
+    // Hidden: there is no scroll position to read, commit() knows the last one.
     if (!vp.offsetHeight) {
-      this._endInteraction();
+      this.commit();
       return;
     }
 
